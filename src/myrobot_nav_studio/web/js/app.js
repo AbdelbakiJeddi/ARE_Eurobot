@@ -135,6 +135,20 @@ class NavStudioApp {
         chkGrid?.addEventListener("change", (e) => {
             this.canvas.showGrid = e.target.checked;
         });
+
+        // Map Opacity Slider
+        const slideOpacity = document.getElementById("slideMapOpacity");
+        const valOpacity = document.getElementById("valMapOpacity");
+        if (slideOpacity && this.canvas) {
+            slideOpacity.value = this.canvas.mapOpacity.toString();
+            if (valOpacity) valOpacity.innerText = `${Math.round(this.canvas.mapOpacity * 100)}%`;
+
+            slideOpacity.addEventListener("input", (e) => {
+                const num = parseFloat(e.target.value);
+                this.canvas.setMapOpacity(num);
+                if (valOpacity) valOpacity.innerText = `${Math.round(num * 100)}%`;
+            });
+        }
     }
 
     setupButtons() {

@@ -60,6 +60,11 @@
                 </select>
                 <input type="file" id="mapFileInput" accept="image/*,.svg" style="display:none">
                 <div style="display:flex;align-items:center;gap:6px;padding:0 6px;color:#a1a1aa;font-size:11px;">
+                    <span>Map:</span>
+                    <input type="range" id="slideMapOpacity" min="0.05" max="1.00" step="0.05" value="0.50" style="width:60px;cursor:pointer;accent-color:#2563eb;" title="Adjust arena map opacity">
+                    <span id="valMapOpacity" style="font-family:var(--font-mono);font-size:10px;width:28px;">50%</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:6px;padding:0 6px;color:#a1a1aa;font-size:11px;">
                     <span>Grid:</span>
                     <input type="checkbox" id="chkShowGrid" checked style="cursor:pointer;accent-color:#2563eb;">
                 </div>

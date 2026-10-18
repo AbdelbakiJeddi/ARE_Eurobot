@@ -51,7 +51,8 @@ class ArenaCanvas {
         // Static Map Image Support
         this.mapImage = new Image();
         this.mapImageLoaded = false;
-        this.mapOpacity = 1.0;
+        const savedOpacity = localStorage.getItem("eurobot_map_opacity");
+        this.mapOpacity = savedOpacity !== null ? parseFloat(savedOpacity) : 0.50; // Lower opacity for better path & robot visibility
         this.showGrid = true;
 
         this.mapImage.onload = () => {
@@ -67,6 +68,14 @@ class ArenaCanvas {
         this.resize();
         this.resetView();
         this.animate();
+    }
+
+    setMapOpacity(opacity) {
+        this.mapOpacity = Math.max(0.05, Math.min(1.0, opacity));
+        try {
+            localStorage.setItem("eurobot_map_opacity", this.mapOpacity.toString());
+        } catch (e) {}
+        this.render();
     }
 
     setMapUrl(url) {
