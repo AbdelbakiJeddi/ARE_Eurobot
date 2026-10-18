@@ -19,7 +19,7 @@ class NavStudioApp {
             state: "IDLE",
             wp_index: 0,
             total_wps: 0,
-            pose: { x: 0.0, y: 0.0, yaw_deg: 0.0 },
+            pose: { x: 0.25, y: 1.0, yaw_deg: 0.0 },
             velocity: { linear: 0.0, angular: 0.0 },
             metrics: { distance_to_go: 0.0, heading_err_deg: 0.0, reverse: false }
         };
@@ -42,6 +42,11 @@ class NavStudioApp {
         };
         this.canvas.onInitialPoseSet = (x, y, yaw) => {
             this.sendInitialPose(x, y, yaw);
+        };
+        this.canvas.onToolModeChange = (mode) => {
+            document.querySelectorAll(".tool-btn[data-tool]").forEach((b) => {
+                b.classList.toggle("active", b.getAttribute("data-tool") === mode);
+            });
         };
 
         // Real-time canvas footer synchronization
@@ -67,6 +72,7 @@ class NavStudioApp {
         this.setupSliders();
         this.setupTimer();
         this.renderWaypointTable();
+        this.updateTelemetryUI();
 
         // 3. Setup ROSBridge Connection
         this.setupROS();
@@ -94,9 +100,7 @@ class NavStudioApp {
                     this.canvas.resetView();
                     return;
                 }
-                toolBtns.forEach((b) => b.classList.remove("active"));
-                btn.classList.add("active");
-                this.canvas.toolMode = mode;
+                this.canvas.setToolMode(mode);
             });
         });
 
@@ -434,7 +438,13 @@ class NavStudioApp {
     }
 
     sendInitialPose(x, y, yaw) {
-        // Publish to standard /initialpose (geometry_msgs/PoseWithCovarianceStamped)
+        // 1. Immediately update local telemetry pose (instant visual & data feedback even offline)
+        this.status.pose.x = parseFloat(x);
+        this.status.pose.y = parseFloat(y);
+        this.status.pose.yaw_deg = (yaw * 180.0) / Math.PI;
+        this.updateTelemetryUI();
+
+        // 2. Publish to standard /initialpose (geometry_msgs/PoseWithCovarianceStamped)
         const qz = Math.sin(yaw / 2.0);
         const qw = Math.cos(yaw / 2.0);
 
@@ -450,7 +460,7 @@ class NavStudioApp {
         };
         this.ros.publish("/initialpose", "geometry_msgs/msg/PoseWithCovarianceStamped", msg);
 
-        // Also publish to /simple_nav/set_initial_pose for convenience
+        // 3. Also publish to /simple_nav/set_initial_pose for convenience
         const simpleMsg = {
             header: { frame_id: "map" },
             pose: {

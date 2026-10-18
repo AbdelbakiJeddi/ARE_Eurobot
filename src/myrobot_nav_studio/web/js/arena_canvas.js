@@ -30,6 +30,9 @@ class ArenaCanvas {
         // Callbacks for UI sync
         this.onCursorMove = null;
         this.onViewChanged = null;
+        this.onWaypointChanged = null;
+        this.onInitialPoseSet = null;
+        this.onToolModeChange = null;
 
         // Waypoints list (references app state)
         this.waypoints = [];
@@ -68,6 +71,29 @@ class ArenaCanvas {
         this.resize();
         this.resetView();
         this.animate();
+    }
+
+    setToolMode(mode) {
+        this.toolMode = mode;
+        if (this.canvas) {
+            if (mode === 'SET_START' || mode === 'ADD_WP') {
+                this.canvas.style.cursor = 'crosshair';
+            } else {
+                this.canvas.style.cursor = 'default';
+            }
+        }
+        if (this.onToolModeChange) {
+            this.onToolModeChange(mode);
+        }
+    }
+
+    setRobotPose(x, y, yaw) {
+        this.robotPose = {
+            x: Math.max(0.05, Math.min(this.ARENA_WIDTH - 0.05, x)),
+            y: Math.max(0.05, Math.min(this.ARENA_HEIGHT - 0.05, y)),
+            yaw: yaw
+        };
+        this.render();
     }
 
     setMapOpacity(opacity) {
@@ -169,6 +195,7 @@ class ArenaCanvas {
         // Pan with Middle Mouse or Right Mouse
         if (e.button === 1 || e.button === 2) {
             this.isPanning = true;
+            this.canvas.style.cursor = 'grabbing';
             return;
         }
 
@@ -267,6 +294,7 @@ class ArenaCanvas {
     _onMouseUp(e) {
         if (this.isPanning) {
             this.isPanning = false;
+            this.setToolMode(this.toolMode);
         }
         if (this.isDraggingWp) {
             this.isDraggingWp = false;
@@ -279,13 +307,21 @@ class ArenaCanvas {
             const dx = this.startPoseDrag.currentX - this.startPoseDrag.startX;
             const dy = this.startPoseDrag.currentY - this.startPoseDrag.startY;
             let yaw = Math.atan2(dy, dx);
-            if (Math.hypot(dx, dy) < 0.05) yaw = 0.0; // Click without drag keeps 0 rad
+            if (Math.hypot(dx, dy) < 0.05) yaw = this.robotPose ? this.robotPose.yaw : 0.0;
+
+            const newX = Math.max(0.05, Math.min(this.ARENA_WIDTH - 0.05, Math.round(this.startPoseDrag.startX * 1000) / 1000));
+            const newY = Math.max(0.05, Math.min(this.ARENA_HEIGHT - 0.05, Math.round(this.startPoseDrag.startY * 1000) / 1000));
+
+            // Directly update local robot pose and reset breadcrumb trail immediately
+            this.setRobotPose(newX, newY, yaw);
+            this.drivenPath = [{ x: newX, y: newY }];
 
             if (this.onInitialPoseSet) {
-                this.onInitialPoseSet(this.startPoseDrag.startX, this.startPoseDrag.startY, yaw);
+                this.onInitialPoseSet(newX, newY, yaw);
             }
             this.startPoseDrag = null;
-            this.toolMode = 'SELECT'; // return to select mode
+            this.setToolMode('SELECT'); // Return to select mode and notify listeners
+            this.render();
         }
     }
 
@@ -724,18 +760,60 @@ class ArenaCanvas {
     _drawStartPoseDrag(ctx) {
         const p1 = this.worldToScreen(this.startPoseDrag.startX, this.startPoseDrag.startY);
         const p2 = this.worldToScreen(this.startPoseDrag.currentX, this.startPoseDrag.currentY);
+        const dx = this.startPoseDrag.currentX - this.startPoseDrag.startX;
+        const dy = this.startPoseDrag.currentY - this.startPoseDrag.startY;
+        let yaw = Math.atan2(dy, dx);
+        if (Math.hypot(dx, dy) < 0.05) yaw = this.robotPose ? this.robotPose.yaw : 0.0;
 
-        ctx.strokeStyle = "#e11d48"; // Rose arrow
-        ctx.lineWidth = 3;
+        // 1. Ghost footprint of robot at starting position with heading
+        const w = this.robotSize.width * this.scale;
+        const l = this.robotSize.length * this.scale;
+        ctx.save();
+        ctx.translate(p1.x, p1.y);
+        ctx.rotate(-yaw);
+        ctx.fillStyle = "rgba(225, 29, 72, 0.20)";
+        ctx.strokeStyle = "#e11d48";
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 4]);
+        ctx.fillRect(-l / 2, -w / 2, l, w);
+        ctx.strokeRect(-l / 2, -w / 2, l, w);
+        ctx.setLineDash([]);
+        ctx.restore();
+
+        // 2. Heading line and directional arrowhead
+        ctx.save();
+        ctx.strokeStyle = "#e11d48";
+        ctx.lineWidth = 2.5;
         ctx.beginPath();
         ctx.moveTo(p1.x, p1.y);
         ctx.lineTo(p2.x, p2.y);
         ctx.stroke();
 
+        const screenDist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+        if (screenDist > 10) {
+            const headlen = 10;
+            const angle = Math.atan2(p2.y - p1.y, p2.x - p1.x);
+            ctx.fillStyle = "#e11d48";
+            ctx.beginPath();
+            ctx.moveTo(p2.x, p2.y);
+            ctx.lineTo(p2.x - headlen * Math.cos(angle - Math.PI / 6), p2.y - headlen * Math.sin(angle - Math.PI / 6));
+            ctx.lineTo(p2.x - headlen * Math.cos(angle + Math.PI / 6), p2.y - headlen * Math.sin(angle + Math.PI / 6));
+            ctx.closePath();
+            ctx.fill();
+        }
+
+        // Center start dot
         ctx.beginPath();
-        ctx.arc(p1.x, p1.y, 6, 0, Math.PI * 2);
+        ctx.arc(p1.x, p1.y, 5, 0, Math.PI * 2);
         ctx.fillStyle = "#e11d48";
         ctx.fill();
+
+        // Coordinate text badge
+        const deg = Math.round((yaw * 180) / Math.PI);
+        ctx.fillStyle = "#fecdd3";
+        ctx.font = "bold 11px monospace";
+        ctx.fillText(`(${Math.round(this.startPoseDrag.startX * 1000)}, ${Math.round(this.startPoseDrag.startY * 1000)}) mm | ${deg}°`, p1.x + 10, p1.y - 10);
+        ctx.restore();
     }
 
     _drawOriginMarker(ctx) {
