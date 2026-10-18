@@ -9,30 +9,11 @@ def generate_launch_description():
     localization_pkg = get_package_share_directory("myrobot_localization")
     ekf_yaml = os.path.join(localization_pkg, "config", "ekf.yaml")
 
-    mpu6050_node = Node(
+    imu_driver_node = Node(
         package="myrobot_localization",
-        executable="mpu6050_driver.py",
-        name="mpu6050_driver",
+        executable="mpu9265_driver.py",
+        name="mpu9265_driver",
         output="screen",
-    )
-
-    madgwick_filter_node = Node(
-        package='imu_filter_madgwick',
-        executable='imu_filter_madgwick_node',
-        name='imu_filter_madgwick_node',
-        output='screen',
-        parameters=[{
-            'use_mag': False,           
-            'publish_tf': False,        
-            'world_frame': 'enu',       
-            'fixed_frame': 'odom',
-            'gain': 0.01,
-            'zeta': 0.0,
-            'orientation_stddev': 0.15,
-        }],
-        remappings=[
-            ('imu/data', 'imu/out'),
-        ]
     )
 
     robot_localization_ekf = Node(
@@ -44,7 +25,6 @@ def generate_launch_description():
     )
 
     return LaunchDescription([
-        mpu6050_node,
-        madgwick_filter_node,
+        imu_driver_node,
         robot_localization_ekf,
     ])

@@ -1,0 +1,16 @@
+# Eurobot Navigation Goal
+geometry_msgs/PoseStamped pose
+float32 v_max          # Optional velocity limit [m/s] (0.0 = use default)
+float32 pos_tol        # Optional arrival tolerance [m] (0.0 = use default)
+bool reverse           # True to drive backwards
+---
+# Result
+bool success
+string message
+geometry_msgs/PoseStamped final_pose
+---
+# Feedback
+geometry_msgs/PoseStamped current_pose
+float32 distance_to_goal
+float32 heading_error
+string state

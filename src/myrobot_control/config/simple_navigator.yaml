@@ -4,6 +4,8 @@ simple_navigator:
     wp_x: 0.0            # target x, arena frame [m]
     wp_y: 0.0            # target y, arena frame [m]
     wp_yaw: 0.0          # final heading after arrival [rad]
+    flyby_radius: 0.08   # [m] tolerance to pass waypoint without stopping
+    allow_reverse: true  # allow reverse driving if goal is behind
 
     # ── rotate (ALIGN & ORIENT) ──────────────────────────────────────────
     kp_rotate: 1.5

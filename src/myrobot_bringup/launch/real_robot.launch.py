@@ -35,6 +35,20 @@ def generate_launch_description():
     )
     launch_navigation = LaunchConfiguration("launch_navigation")
 
+    use_studio_arg = DeclareLaunchArgument(
+        "launch_studio",
+        default_value="false",
+        description="Set to 'true' to launch the Eurobot Nav Studio web dashboard.",
+    )
+    launch_studio = LaunchConfiguration("launch_studio")
+
+    use_bridge_arg = DeclareLaunchArgument(
+        "launch_bridge",
+        default_value="true",
+        description="Set to 'true' to launch rosbridge_websocket for remote PC connection.",
+    )
+    launch_bridge = LaunchConfiguration("launch_bridge")
+
     robot_description = ParameterValue(
         Command([
             "xacro ",
@@ -121,6 +135,27 @@ def generate_launch_description():
         condition=IfCondition(launch_navigation),
     )
 
+    # Lightweight ROSBridge WebSocket for remote PC Nav Studio connection
+    rosbridge_node = Node(
+        package="rosbridge_server",
+        executable="rosbridge_websocket",
+        name="rosbridge_websocket",
+        output="screen",
+        parameters=[{
+            "port": 9090,
+            "address": "0.0.0.0",
+        }],
+        condition=IfCondition(launch_bridge),
+    )
+
+    studio = IncludeLaunchDescription(
+        PathJoinSubstitution([
+            FindPackageShare("myrobot_nav_studio"),
+            "launch", "studio.launch.py",
+        ]),
+        condition=IfCondition(launch_studio),
+    )
+
     start_navigation_after_odom = RegisterEventHandler(
         OnProcessExit(
             target_action=wait_for_odom,
@@ -130,6 +165,8 @@ def generate_launch_description():
 
     return LaunchDescription([
         use_nav_arg,
+        use_studio_arg,
+        use_bridge_arg,
         robot_state_publisher,
         controller_manager,
         twist_relay,
@@ -138,4 +175,6 @@ def generate_launch_description():
         localization,
         wait_for_odom,
         start_navigation_after_odom,
+        rosbridge_node,
+        studio,
     ])

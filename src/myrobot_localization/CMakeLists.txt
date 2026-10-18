@@ -13,6 +13,7 @@ install(
 
 install(PROGRAMS
   ${PROJECT_NAME}/mpu6050_driver.py
+  ${PROJECT_NAME}/mpu9265_driver.py
   DESTINATION lib/${PROJECT_NAME}
 )
 

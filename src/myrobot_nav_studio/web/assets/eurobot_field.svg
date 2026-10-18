@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="3000" height="2000" viewBox="0 0 3000 2000">
+  <defs>
+    <!-- Background Patterns -->
+    <pattern id="fieldGrid100" width="100" height="100" patternUnits="userSpaceOnUse">
+      <path d="M 100 0 L 0 0 0 100" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="1"/>
+    </pattern>
+    <pattern id="fieldGrid500" width="500" height="500" patternUnits="userSpaceOnUse">
+      <rect width="500" height="500" fill="url(#fieldGrid100)" />
+      <path d="M 500 0 L 0 0 0 500" fill="none" stroke="rgba(0,229,255,0.18)" stroke-width="2"/>
+    </pattern>
+    <linearGradient id="blueZoneGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1e40af" stop-opacity="0.8"/>
+      <stop offset="100%" stop-color="#3b82f6" stop-opacity="0.6"/>
+    </linearGradient>
+    <linearGradient id="greenZoneGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#065f46" stop-opacity="0.8"/>
+      <stop offset="100%" stop-color="#10b981" stop-opacity="0.6"/>
+    </linearGradient>
+    <linearGradient id="woodBorder" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#1e293b"/>
+      <stop offset="50%" stop-color="#334155"/>
+      <stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Table Vinyl Mat Base -->
+  <rect x="0" y="0" width="3000" height="2000" fill="#0f172a" />
+  <rect x="70" y="70" width="2860" height="1860" fill="#131e2e" />
+  <rect x="70" y="70" width="2860" height="1860" fill="url(#fieldGrid500)" />
+
+  <!-- Outer 70mm Border Rails -->
+  <rect x="0" y="0" width="3000" height="70" fill="url(#woodBorder)" stroke="#475569" stroke-width="2"/>
+  <rect x="0" y="1930" width="3000" height="70" fill="url(#woodBorder)" stroke="#475569" stroke-width="2"/>
+  <rect x="0" y="0" width="70" height="2000" fill="url(#woodBorder)" stroke="#475569" stroke-width="2"/>
+  <rect x="2930" y="0" width="70" height="2000" fill="url(#woodBorder)" stroke="#475569" stroke-width="2"/>
+
+  <!-- Field Perimeter 22mm White Border Line -->
+  <rect x="70" y="70" width="2860" height="1860" fill="none" stroke="#f8fafc" stroke-width="12" />
+
+  <!-- Center Division Line (X = 1500 mm) -->
+  <line x1="1500" y1="70" x2="1500" y2="1930" stroke="rgba(255,255,255,0.4)" stroke-width="6" stroke-dasharray="30,20" />
+
+  <!-- Center Stage / Central Target Circle -->
+  <circle cx="1500" cy="1000" r="300" fill="none" stroke="rgba(0,229,255,0.3)" stroke-width="8" />
+  <circle cx="1500" cy="1000" r="150" fill="rgba(0,229,255,0.08)" stroke="#00e5ff" stroke-width="4" />
+  <circle cx="1500" cy="1000" r="20" fill="#00e5ff" />
+
+  <!-- ── BLUE TEAM START ZONE (Left Corner: X=70..520, Y=1480..1930) ── -->
+  <rect x="70" y="1480" width="450" height="450" fill="url(#blueZoneGrad)" stroke="#3b82f6" stroke-width="6"/>
+  <circle cx="295" cy="1705" r="140" fill="none" stroke="#ffffff" stroke-width="6" stroke-dasharray="16,10"/>
+  <circle cx="295" cy="1705" r="15" fill="#ffffff" />
+  <text x="295" y="1650" font-family="Inter, Arial, sans-serif" font-weight="900" font-size="34" fill="#ffffff" text-anchor="middle" letter-spacing="2">BLUE START</text>
+  <text x="295" y="1770" font-family="monospace" font-size="20" fill="#93c5fd" text-anchor="middle">450 × 450 mm</text>
+
+  <!-- ── GREEN / YELLOW TEAM START ZONE (Right Corner: X=2480..2930, Y=1480..1930) ── -->
+  <rect x="2480" y="1480" width="450" height="450" fill="url(#greenZoneGrad)" stroke="#10b981" stroke-width="6"/>
+  <circle cx="2705" cy="1705" r="140" fill="none" stroke="#ffffff" stroke-width="6" stroke-dasharray="16,10"/>
+  <circle cx="2705" cy="1705" r="15" fill="#ffffff" />
+  <text x="2705" y="1650" font-family="Inter, Arial, sans-serif" font-weight="900" font-size="34" fill="#ffffff" text-anchor="middle" letter-spacing="2">GREEN START</text>
+  <text x="2705" y="1770" font-family="monospace" font-size="20" fill="#a7f3d0" text-anchor="middle">450 × 450 mm</text>
+
+  <!-- ── TOP DISPENSER & GAME AREAS ── -->
+  <!-- Blue Side Elements / Dispenser -->
+  <rect x="200" y="70" width="400" height="200" fill="rgba(30,64,175,0.3)" stroke="#3b82f6" stroke-width="4" stroke-dasharray="12,8"/>
+  <text x="400" y="175" font-family="Inter, Arial" font-weight="bold" font-size="22" fill="#60a5fa" text-anchor="middle">DISPENSER A</text>
+
+  <!-- Green Side Elements / Dispenser -->
+  <rect x="2400" y="70" width="400" height="200" fill="rgba(6,95,70,0.3)" stroke="#10b981" stroke-width="4" stroke-dasharray="12,8"/>
+  <text x="2600" y="175" font-family="Inter, Arial" font-weight="bold" font-size="22" fill="#34d399" text-anchor="middle">DISPENSER B</text>
+
+  <!-- Center Back Drop / Construction Zone -->
+  <rect x="1200" y="70" width="600" height="250" fill="rgba(245,158,11,0.15)" stroke="#f59e0b" stroke-width="4"/>
+  <text x="1500" y="200" font-family="Inter, Arial" font-weight="900" font-size="26" fill="#fbbf24" text-anchor="middle">CENTRAL CONSTRUCTION ZONE</text>
+
+  <!-- ── RULER MEASUREMENT LABELS ALONG BORDERS ── -->
+  <!-- Bottom X Ruler (Every 500mm) -->
+  <g fill="#94a3b8" font-family="monospace" font-size="22" font-weight="bold" text-anchor="middle">
+    <text x="500" y="1970">X: 500</text>
+    <text x="1000" y="1970">X: 1000</text>
+    <text x="1500" y="1970">X: 1500 (Center)</text>
+    <text x="2000" y="1970">X: 2000</text>
+    <text x="2500" y="1970">X: 2500</text>
+  </g>
+
+  <!-- Left Y Ruler (Every 500mm) -->
+  <g fill="#94a3b8" font-family="monospace" font-size="22" font-weight="bold" text-anchor="middle" transform="rotate(-90 40 1000)">
+    <text x="-500" y="45">Y: 500</text>
+    <text x="0" y="45">Y: 1000</text>
+    <text x="500" y="45">Y: 1500</text>
+  </g>
+
+  <!-- Competition Branding Title -->
+  <text x="1500" y="1350" font-family="Inter, sans-serif" font-weight="900" font-size="52" fill="rgba(255,255,255,0.12)" text-anchor="middle" letter-spacing="8">EUROBOT ARENA 2026</text>
+  <text x="1500" y="1410" font-family="monospace" font-size="26" fill="rgba(0,229,255,0.2)" text-anchor="middle">3000 mm × 2000 mm FIELD MAT</text>
+</svg>
