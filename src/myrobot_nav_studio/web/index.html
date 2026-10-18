@@ -16,27 +16,27 @@
         </div>
 
         <div class="header-status">
-            <!-- 100-Second Competition Match Timer -->
+            <!-- 100-Second Match Timer -->
             <div class="timer-box">
-                <span style="font-size:12px;color:#94a3b8;font-weight:600;">MATCH:</span>
+                <span class="timer-label">Match:</span>
                 <span class="timer-display" id="matchTimerDisplay">100.0 s</span>
-                <button id="btnMatchTimerToggle" style="background:#4338ca;border:none;color:#fff;padding:3px 8px;border-radius:4px;cursor:pointer;font-size:11px;font-weight:bold;">▶ Start</button>
-                <button id="btnMatchTimerReset" style="background:#312e81;border:none;color:#cbd5e1;padding:3px 8px;border-radius:4px;cursor:pointer;font-size:11px;">↺</button>
+                <button id="btnMatchTimerToggle" class="btn-sm primary">Start</button>
+                <button id="btnMatchTimerReset" class="btn-sm">Reset</button>
             </div>
 
             <!-- FSM Active State -->
             <div class="status-pill">
-                <span style="color:#94a3b8;font-size:11px;font-weight:600;">STATE:</span>
-                <span id="telemState" style="color:#00e5ff;font-weight:bold;font-family:monospace;">IDLE</span>
+                <span style="color:#a1a1aa;font-size:11px;font-weight:600;">State:</span>
+                <span id="telemState" style="color:#60a5fa;font-weight:700;font-family:var(--font-mono);">IDLE</span>
             </div>
 
-            <!-- Robot IP / Connection Bar -->
-            <div class="status-pill" style="gap:6px;padding:3px 8px;">
+            <!-- Robot Connection -->
+            <div class="status-pill" style="gap:6px;">
                 <div class="status-dot disconnected" id="statusDot" title="ROSBridge connection status"></div>
-                <span style="font-size:11px;color:#94a3b8;font-family:monospace;">ws://</span>
-                <input type="text" id="robotIpInput" placeholder="Robot IP" style="background:#0a0e14;border:1px solid #334155;color:#00e5ff;padding:3px 6px;border-radius:4px;font-family:monospace;font-size:12px;width:125px;" title="Enter Raspberry Pi IP address or localhost">
-                <span style="font-size:11px;color:#94a3b8;font-family:monospace;">:9090</span>
-                <button id="btnConnectWs" style="background:#0284c7;border:none;color:#fff;padding:3px 8px;border-radius:4px;font-size:11px;font-weight:bold;cursor:pointer;">Connect</button>
+                <span style="font-size:11px;color:#a1a1aa;font-family:var(--font-mono);">ws://</span>
+                <input type="text" id="robotIpInput" placeholder="Robot IP" style="background:#14171a;border:1px solid #323842;color:#f4f4f5;padding:3px 6px;border-radius:4px;font-family:var(--font-mono);font-size:12px;width:125px;" title="Enter Raspberry Pi IP address or localhost">
+                <span style="font-size:11px;color:#a1a1aa;font-family:var(--font-mono);">:9090</span>
+                <button id="btnConnectWs" class="btn-sm primary">Connect</button>
             </div>
         </div>
     </header>
@@ -46,22 +46,22 @@
 
         <!-- Left / Center: Interactive 2D Arena Canvas -->
         <div class="viewport-area">
-            <!-- Floating Canvas Toolbar -->
+            <!-- Canvas Toolbar -->
             <div class="canvas-floating-toolbar">
-                <button class="tool-btn active" data-tool="SELECT">🖱️ Select / Edit</button>
-                <button class="tool-btn" data-tool="ADD_WP">➕ Add Waypoint</button>
-                <button class="tool-btn" data-tool="SET_START">📍 Set Start Pose</button>
-                <button class="tool-btn" data-tool="RESET_VIEW">🔍 Reset View</button>
-                <div style="width:1px;background:#334155;margin:0 4px;"></div>
-                <select id="mapSelect" class="tool-btn" style="background:#182230;color:#fff;cursor:pointer;border:1px solid #334155;padding:5px 8px;font-weight:600;">
+                <button class="tool-btn active" data-tool="SELECT">Select</button>
+                <button class="tool-btn" data-tool="ADD_WP">+ Add WP</button>
+                <button class="tool-btn" data-tool="SET_START">Set Start Pose</button>
+                <button class="tool-btn" data-tool="RESET_VIEW">Reset View</button>
+                <div style="width:1px;background:#323842;height:16px;margin:0 4px;"></div>
+                <select id="mapSelect" class="tool-btn">
                     <option value="assets/eurobot_winter.png">Map: Winter is Coming</option>
                     <option value="assets/eurobot_camelot.png">Map: Legend of Camelot</option>
-                    <option value="UPLOAD">📁 Upload Custom...</option>
+                    <option value="UPLOAD">Upload Custom Map...</option>
                 </select>
                 <input type="file" id="mapFileInput" accept="image/*,.svg" style="display:none">
-                <div style="display:flex;align-items:center;gap:6px;padding:0 8px;color:#94a3b8;font-size:11px;">
+                <div style="display:flex;align-items:center;gap:6px;padding:0 6px;color:#a1a1aa;font-size:11px;">
                     <span>Grid:</span>
-                    <input type="checkbox" id="chkShowGrid" checked style="cursor:pointer;accent-color:#00e5ff;">
+                    <input type="checkbox" id="chkShowGrid" checked style="cursor:pointer;accent-color:#2563eb;">
                 </div>
             </div>
 
@@ -72,40 +72,40 @@
                 <span>Field: 3000 × 2000 mm</span>
                 <span id="cursorCoords">Cursor: (0, 0) mm</span>
                 <span id="zoomLevel">Zoom: 100%</span>
-                <span style="color:#64748b;">Pan: Middle/Right Drag</span>
+                <span>Pan: Middle or Right Drag</span>
             </div>
         </div>
 
         <!-- Right: Control & Telemetry Sidebar -->
         <div class="sidebar">
             <div class="tab-nav">
-                <button class="tab-btn active" data-tab="tabMission">🎯 Mission Control</button>
-                <button class="tab-btn" data-tab="tabTelemetry">⚡ Telemetry</button>
-                <button class="tab-btn" data-tab="tabTuning">🎛️ Live Tuner</button>
+                <button class="tab-btn active" data-tab="tabMission">Mission Control</button>
+                <button class="tab-btn" data-tab="tabTelemetry">Telemetry</button>
+                <button class="tab-btn" data-tab="tabTuning">Live Tuner</button>
             </div>
 
             <!-- Tab 1: Mission Control -->
             <div class="tab-content active" id="tabMission">
-                <!-- High-Impact Action Grid -->
+                <!-- Action Grid -->
                 <div class="action-grid">
-                    <button class="btn btn-start" id="btnStartMission">▶ START MISSION</button>
-                    <button class="btn btn-pause" id="btnPauseMission">⏸ PAUSE</button>
-                    <button class="btn btn-resume" id="btnResumeMission">⏯ RESUME</button>
-                    <button class="btn btn-skip" id="btnSkipWaypoint">⏭ SKIP WP</button>
-                    <button class="btn btn-estop" id="btnEstop">🛑 EMERGENCY STOP</button>
+                    <button class="btn btn-start" id="btnStartMission">Start Mission</button>
+                    <button class="btn btn-pause" id="btnPauseMission">Pause</button>
+                    <button class="btn btn-resume" id="btnResumeMission">Resume</button>
+                    <button class="btn btn-skip" id="btnSkipWaypoint">Skip WP</button>
+                    <button class="btn btn-estop" id="btnEstop">Emergency Stop</button>
                 </div>
 
-                <!-- Modern Waypoint Queue -->
+                <!-- Waypoint Queue -->
                 <div class="card">
                     <div class="card-header">
                         <div class="card-title">
-                            <span>Waypoint Queue</span>
+                            <span>Waypoints Queue</span>
                             <span class="badge" id="wpCountBadge">3 Points</span>
                         </div>
                         <div style="display:flex;gap:6px;">
-                            <button class="btn-sm primary" id="btnAddWpManual">➕ Add WP</button>
-                            <button class="btn-sm" id="btnReverseWps" title="Reverse entire route">⇄ Invert</button>
-                            <button class="btn-sm danger" id="btnClearWps" title="Remove all waypoints">✕ Clear</button>
+                            <button class="btn-sm primary" id="btnAddWpManual">+ Add</button>
+                            <button class="btn-sm" id="btnReverseWps" title="Reverse entire route">Invert</button>
+                            <button class="btn-sm danger" id="btnClearWps" title="Remove all waypoints">Clear</button>
                         </div>
                     </div>
 
@@ -117,10 +117,10 @@
 
                 <!-- Mission Presets & Management -->
                 <div class="card">
-                    <div class="card-title" style="margin-bottom:10px;">Mission Presets</div>
+                    <div class="card-title" style="margin-bottom:8px;">Mission Presets</div>
                     <div class="preset-grid">
                         <button class="btn-preset" id="btnPresetSquare">
-                            <span>Square 2×1m</span>
+                            <span>Square (2x1m)</span>
                             <span class="sub">Odometry Drift Test</span>
                         </button>
                         <button class="btn-preset" id="btnPresetFigure8">
@@ -138,8 +138,8 @@
                     </div>
 
                     <div style="display:flex;gap:8px;margin-top:10px;">
-                        <button class="btn-sm primary" style="flex:1;padding:7px;" id="btnSaveMissionFile">💾 Export Routine</button>
-                        <button class="btn-sm" style="flex:1;padding:7px;" id="btnLoadMissionFile">📁 Import Routine</button>
+                        <button class="btn-sm primary" style="flex:1;padding:6px;" id="btnSaveMissionFile">Export JSON</button>
+                        <button class="btn-sm" style="flex:1;padding:6px;" id="btnLoadMissionFile">Import JSON</button>
                         <input type="file" id="missionFileInput" accept=".json" style="display:none">
                     </div>
                 </div>
@@ -147,11 +147,11 @@
 
             <!-- Tab 2: Live Telemetry -->
             <div class="tab-content" id="tabTelemetry">
-                <!-- Hero FSM State Tile -->
+                <!-- FSM State Tile -->
                 <div class="card" style="padding:10px;">
                     <div class="hud-tile hero">
                         <div>
-                            <div class="hud-label">Navigation Engine State</div>
+                            <div class="hud-label">Navigation State</div>
                             <div class="fsm-state-badge idle" id="telemStateBadge">
                                 <div class="pulsing-dot"></div>
                                 <span id="telemStateText">IDLE</span>
@@ -159,24 +159,24 @@
                         </div>
                         <div style="text-align:right;">
                             <div class="hud-label">Target Progress</div>
-                            <div class="hud-value" style="font-size:15px;color:#cbd5e1;" id="telemWp">WP 0 / 0</div>
+                            <div class="hud-value" style="font-size:14px;color:#cbd5e1;" id="telemWp">WP 0 / 0</div>
                         </div>
                     </div>
                 </div>
 
                 <!-- Coordinates HUD -->
                 <div class="card">
-                    <div class="card-title">Robot Pose (Arena Table Frame)</div>
+                    <div class="card-title">Robot Position (Arena Frame)</div>
                     <div class="hud-grid">
                         <div class="hud-tile">
-                            <div class="hud-label">X Coordinate</div>
+                            <div class="hud-label">X Position</div>
                             <div class="hud-value" id="telemX">0 mm</div>
-                            <div class="hud-sub">Table 0 → 3000 mm</div>
+                            <div class="hud-sub">Arena 0 → 3000 mm</div>
                         </div>
                         <div class="hud-tile">
-                            <div class="hud-label">Y Coordinate</div>
+                            <div class="hud-label">Y Position</div>
                             <div class="hud-value" id="telemY">0 mm</div>
-                            <div class="hud-sub">Table 0 → 2000 mm</div>
+                            <div class="hud-sub">Arena 0 → 2000 mm</div>
                         </div>
                         <div class="hud-tile">
                             <div class="hud-label">Heading (Yaw)</div>
@@ -196,16 +196,12 @@
                     <div class="card-title">Dynamics & Velocities</div>
                     <div class="hud-grid">
                         <div class="hud-tile">
-                            <div class="hud-label">Linear Velocity (v)</div>
+                            <div class="hud-label">Linear Speed (v)</div>
                             <div class="hud-value" id="telemLinV">0.00 m/s</div>
-                            <div class="speed-bar-track">
-                                <div class="speed-bar-fill" id="telemLinVBar"></div>
-                            </div>
                         </div>
                         <div class="hud-tile">
-                            <div class="hud-label">Angular Velocity (ω)</div>
+                            <div class="hud-label">Angular Speed (ω)</div>
                             <div class="hud-value" id="telemAngW">0.00 rad/s</div>
-                            <div class="hud-sub">Filtered Z Gyro</div>
                         </div>
                     </div>
                 </div>
@@ -213,12 +209,12 @@
                 <!-- Diagnostics Tile -->
                 <div class="card">
                     <div class="card-title">System Diagnostics</div>
-                    <div style="font-size:11px;color:#94a3b8;line-height:1.8;font-family:var(--font-mono);">
-                        <div>• Sensor: <span style="color:#38bdf8;">MPU-9265 (Direct EKF Fusion)</span></div>
-                        <div>• DLPF Filter: <span style="color:#34d399;">41Hz Hardware DLPF + EMA</span></div>
-                        <div>• ZUPT Drift: <span style="color:#fbbf24;">Active Stationary Bias Lock</span></div>
+                    <div style="font-size:11px;color:#a1a1aa;line-height:1.7;font-family:var(--font-mono);">
+                        <div>• Sensor: <span style="color:#60a5fa;">MPU-9265 (Direct EKF vyaw)</span></div>
+                        <div>• DLPF Filter: <span style="color:#4ade80;">41Hz Hardware DLPF + EMA</span></div>
+                        <div>• Drift Lock: <span style="color:#fbbf24;">ZUPT Active</span></div>
                         <div>• EKF Odometry: <code>/odometry/filtered</code> (50 Hz)</div>
-                        <div>• Motor Command: <code>/myrobot_controller/cmd_vel</code></div>
+                        <div>• Command: <code>/myrobot_controller/cmd_vel</code></div>
                     </div>
                 </div>
             </div>
@@ -262,7 +258,7 @@
 
                     <div class="tuner-group">
                         <div class="tuner-row">
-                            <span class="tuner-title">Heading Hold Gain (kp_drive)</span>
+                            <span class="tuner-title">Heading Gain (kp_drive)</span>
                             <span class="tuner-badge"><span id="valKpDrv">1.50</span></span>
                         </div>
                         <input type="range" class="neon-range" id="slideKpDrv" min="0.5" max="4.0" step="0.1" value="1.5">
@@ -289,7 +285,7 @@
                     </div>
                 </div>
 
-                <p style="font-size:11px;color:#64748b;text-align:center;">
+                <p style="font-size:11px;color:#71717a;text-align:center;">
                     Parameters are dispatched dynamically via ROS 2 parameter services.
                 </p>
             </div>

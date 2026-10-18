@@ -470,348 +470,152 @@ class ArenaCanvas {
         if (!this.drivenPath || this.drivenPath.length < 2) return;
 
         ctx.save();
-        // Glowing Multi-Segment Breadcrumb Trail
-        const n = this.drivenPath.length;
-        const step = Math.max(1, Math.floor(n / 100)); // Sample if path is very long
-
-        // Draw segmented line with fading opacity
-        for (let i = step; i < n; i += step) {
-            const pPrev = this.worldToScreen(this.drivenPath[i - step].x, this.drivenPath[i - step].y);
-            const pCurr = this.worldToScreen(this.drivenPath[i].x, this.drivenPath[i].y);
-            const progress = i / n; // 0 (oldest) to 1.0 (newest)
-            const alpha = 0.15 + 0.85 * progress;
-
-            ctx.strokeStyle = `rgba(245, 158, 11, ${alpha})`;
-            ctx.lineWidth = 1.8 + progress * 0.8;
-            ctx.beginPath();
-            ctx.moveTo(pPrev.x, pPrev.y);
-            ctx.lineTo(pCurr.x, pCurr.y);
-            ctx.stroke();
-        }
-
-        // Render illuminated breadcrumb nodes
-        for (let i = 0; i < n; i += Math.max(4, step * 4)) {
+        ctx.strokeStyle = "#f59e0b"; // Clean amber trail
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        for (let i = 0; i < this.drivenPath.length; i++) {
             const p = this.worldToScreen(this.drivenPath[i].x, this.drivenPath[i].y);
-            const progress = i / n;
-            ctx.fillStyle = `rgba(251, 191, 36, ${0.3 + 0.7 * progress})`;
-            ctx.beginPath();
-            ctx.arc(p.x, p.y, 2.0, 0, Math.PI * 2);
-            ctx.fill();
+            if (i === 0) ctx.moveTo(p.x, p.y);
+            else ctx.lineTo(p.x, p.y);
         }
-
-        // Live Cross-Track Error Connector (if waypoints exist)
-        if (this.waypoints.length > 0) {
-            const rScreen = this.worldToScreen(this.robotPose.x, this.robotPose.y);
-            // Connect to nearest waypoint or line segment
-            let minDist = Infinity;
-            let nearestScreen = null;
-
-            for (let i = 0; i < this.waypoints.length; i++) {
-                const wpScreen = this.worldToScreen(this.waypoints[i].x, this.waypoints[i].y);
-                const d = Math.hypot(rScreen.x - wpScreen.x, rScreen.y - wpScreen.y);
-                if (d < minDist) {
-                    minDist = d;
-                    nearestScreen = wpScreen;
-                }
-            }
-
-            if (nearestScreen && minDist > 10 && minDist < 250) {
-                ctx.setLineDash([3, 3]);
-                ctx.strokeStyle = "rgba(244, 63, 94, 0.4)";
-                ctx.lineWidth = 1;
-                ctx.beginPath();
-                ctx.moveTo(rScreen.x, rScreen.y);
-                ctx.lineTo(nearestScreen.x, nearestScreen.y);
-                ctx.stroke();
-                ctx.setLineDash([]);
-            }
-        }
+        ctx.stroke();
         ctx.restore();
     }
 
     _drawPlannedPath(ctx) {
         if (this.waypoints.length === 0) return;
 
-        const now = performance.now();
         const rPos = this.worldToScreen(this.robotPose.x, this.robotPose.y);
-
-        // Build list of path nodes starting from robot pose
         const pathNodes = [rPos];
         for (let i = 0; i < this.waypoints.length; i++) {
             pathNodes.push(this.worldToScreen(this.waypoints[i].x, this.waypoints[i].y));
         }
 
         ctx.save();
-
-        // 1. Outer Neon Aura Glow Pass
-        ctx.shadowColor = "rgba(0, 240, 255, 0.8)";
-        ctx.shadowBlur = 12;
-        ctx.strokeStyle = "rgba(0, 240, 255, 0.35)";
-        ctx.lineWidth = 5;
+        ctx.setLineDash([6, 4]);
+        ctx.strokeStyle = "#0284c7"; // Clean blue dashed line
+        ctx.lineWidth = 2.0;
         ctx.beginPath();
         ctx.moveTo(pathNodes[0].x, pathNodes[0].y);
         for (let i = 1; i < pathNodes.length; i++) {
             ctx.lineTo(pathNodes[i].x, pathNodes[i].y);
         }
         ctx.stroke();
-
-        // 2. Core Crisp Trajectory Line
-        ctx.shadowBlur = 0;
-        ctx.setLineDash([8, 4]);
-        ctx.strokeStyle = "#00f0ff";
-        ctx.lineWidth = 2.2;
-        ctx.stroke();
         ctx.setLineDash([]);
-        ctx.restore();
 
-        // 3. Animated Directional Flow Chevrons along each segment
-        ctx.save();
-        const chevronSpacing = 45;
-        const animOffset = (now * 0.04) % chevronSpacing;
-
+        // Segment metric distance labels
         for (let i = 0; i < pathNodes.length - 1; i++) {
             const p1 = pathNodes[i];
             const p2 = pathNodes[i + 1];
             const dx = p2.x - p1.x;
             const dy = p2.y - p1.y;
             const segLen = Math.hypot(dx, dy);
-            if (segLen < 15) continue;
 
-            const angle = Math.atan2(dy, dx);
-            const cosA = Math.cos(angle);
-            const sinA = Math.sin(angle);
-
-            ctx.strokeStyle = "rgba(0, 240, 255, 0.75)";
-            ctx.lineWidth = 1.8;
-
-            for (let s = animOffset; s < segLen - 12; s += chevronSpacing) {
-                if (s < 12) continue; // Don't draw on top of start node
-                const cx = p1.x + cosA * s;
-                const cy = p1.y + sinA * s;
-
-                // Draw chevron arrow '>'
-                const armLen = 5;
-                const spreadAngle = 2.4;
-                ctx.beginPath();
-                ctx.moveTo(cx + Math.cos(angle + spreadAngle) * armLen, cy + Math.sin(angle + spreadAngle) * armLen);
-                ctx.lineTo(cx, cy);
-                ctx.lineTo(cx + Math.cos(angle - spreadAngle) * armLen, cy + Math.sin(angle - spreadAngle) * armLen);
-                ctx.stroke();
-            }
-
-            // 4. Segment Metric Distance Pill Badge at Midpoint
-            const nextWp = this.waypoints[i]; // for i=0, nextWp is WP0
-            if (segLen > 40 && nextWp) {
+            if (segLen > 30) {
                 const mx = (p1.x + p2.x) / 2;
                 const my = (p1.y + p2.y) / 2;
-                const segDistM = segLen / this.scale;
-                const distMm = Math.round(segDistM * 1000);
+                const nextWp = this.waypoints[i];
+                const distMm = Math.round((segLen / this.scale) * 1000);
+                const label = nextWp && nextWp.reverse ? `◀ REV ${distMm} mm` : `${distMm} mm`;
 
-                const isReverse = nextWp.reverse === true;
-                const badgeText = isReverse ? `◀ REV ${distMm} mm` : `${distMm} mm`;
-                const badgeColor = isReverse ? "#f59e0b" : "#38bdf8";
+                ctx.font = "10px monospace";
+                const textW = ctx.measureText(label).width;
+                ctx.fillStyle = "rgba(18, 20, 23, 0.85)";
+                ctx.fillRect(mx - textW / 2 - 4, my - 7, textW + 8, 14);
 
-                ctx.font = "bold 9px 'JetBrains Mono', monospace";
-                const bMetrics = ctx.measureText(badgeText);
-                const bW = bMetrics.width + 10;
-                const bH = 15;
-
-                ctx.fillStyle = "rgba(10, 16, 26, 0.88)";
-                ctx.strokeStyle = badgeColor;
-                ctx.lineWidth = 1;
-                this._roundRect(ctx, mx - bW / 2, my - bH / 2, bW, bH, 4, true, true);
-
-                ctx.fillStyle = badgeColor;
+                ctx.fillStyle = nextWp && nextWp.reverse ? "#f59e0b" : "#94a3b8";
                 ctx.textAlign = "center";
                 ctx.textBaseline = "middle";
-                ctx.fillText(badgeText, mx, my);
+                ctx.fillText(label, mx, my);
             }
         }
         ctx.restore();
     }
 
     _drawWaypoints(ctx) {
-        const now = performance.now();
-        const pulse = 0.5 + 0.5 * Math.sin(now * 0.005);
-
         for (let i = 0; i < this.waypoints.length; i++) {
             const wp = this.waypoints[i];
             const p = this.worldToScreen(wp.x, wp.y);
             const isSelected = i === this.selectedWpIndex;
             const isStop = wp.stop !== false;
 
-            const themeColor = isStop ? "#00f0ff" : "#c084fc"; // Cyan for Stop, Violet for Flyby
-            const themeRgb = isStop ? "0, 240, 255" : "192, 132, 252";
-
             ctx.save();
 
-            // 1. Tolerance Acceptance Zone Circles
+            // Functional tolerance circles
             if (isStop) {
-                // Precision Stop Acceptance Tolerance Circle (pos_tol = 0.02m)
-                const tolR = Math.max(8, 0.02 * this.scale);
-                ctx.strokeStyle = "rgba(0, 240, 255, 0.35)";
+                // Precision Stop Arrival Tolerance (pos_tol = 20mm)
+                const tolR = Math.max(6, 0.02 * this.scale);
+                ctx.strokeStyle = "rgba(2, 132, 199, 0.4)";
                 ctx.lineWidth = 1;
                 ctx.setLineDash([3, 3]);
                 ctx.beginPath();
                 ctx.arc(p.x, p.y, tolR, 0, Math.PI * 2);
                 ctx.stroke();
-                ctx.fillStyle = "rgba(0, 240, 255, 0.05)";
-                ctx.fill();
-                ctx.setLineDash([]);
             } else {
-                // Fly-By Corner-Cutting Radius (flyby_radius = 0.08m)
-                const flybyR = Math.max(14, 0.08 * this.scale);
-                ctx.strokeStyle = `rgba(168, 85, 247, ${0.4 + pulse * 0.25})`;
-                ctx.lineWidth = 1.4;
+                // Flyby Passing Radius (flyby_radius = 80mm)
+                const flybyR = Math.max(12, 0.08 * this.scale);
+                ctx.strokeStyle = "rgba(124, 58, 237, 0.5)";
+                ctx.lineWidth = 1.2;
                 ctx.setLineDash([4, 4]);
                 ctx.beginPath();
                 ctx.arc(p.x, p.y, flybyR, 0, Math.PI * 2);
                 ctx.stroke();
-                ctx.fillStyle = "rgba(168, 85, 247, 0.10)";
-                ctx.fill();
-                ctx.setLineDash([]);
             }
+            ctx.setLineDash([]);
 
-            // 2. Selected State Holographic Reticle & Brackets
+            // Highlight ring if selected
             if (isSelected) {
-                const selR = 24 + pulse * 3;
-                ctx.strokeStyle = themeColor;
-                ctx.shadowColor = themeColor;
-                ctx.shadowBlur = 14;
-                ctx.lineWidth = 1.5;
-
-                // Sci-fi corner brackets
-                const bSize = 8;
-                const bracketDist = selR + 2;
-
-                // Top-Left
                 ctx.beginPath();
-                ctx.moveTo(p.x - bracketDist, p.y - bracketDist + bSize);
-                ctx.lineTo(p.x - bracketDist, p.y - bracketDist);
-                ctx.lineTo(p.x - bracketDist + bSize, p.y - bracketDist);
-                ctx.stroke();
-
-                // Top-Right
-                ctx.beginPath();
-                ctx.moveTo(p.x + bracketDist - bSize, p.y - bracketDist);
-                ctx.lineTo(p.x + bracketDist, p.y - bracketDist);
-                ctx.lineTo(p.x + bracketDist, p.y - bracketDist + bSize);
-                ctx.stroke();
-
-                // Bottom-Left
-                ctx.beginPath();
-                ctx.moveTo(p.x - bracketDist, p.y + bracketDist - bSize);
-                ctx.lineTo(p.x - bracketDist, p.y + bracketDist);
-                ctx.lineTo(p.x - bracketDist + bSize, p.y + bracketDist);
-                ctx.stroke();
-
-                // Bottom-Right
-                ctx.beginPath();
-                ctx.moveTo(p.x + bracketDist - bSize, p.y + bracketDist);
-                ctx.lineTo(p.x + bracketDist, p.y + bracketDist);
-                ctx.lineTo(p.x + bracketDist, p.y + bracketDist - bSize);
-                ctx.stroke();
-
-                // Pulsing outer halo
-                ctx.beginPath();
-                ctx.arc(p.x, p.y, selR, 0, Math.PI * 2);
-                ctx.strokeStyle = `rgba(${themeRgb}, 0.3)`;
+                ctx.arc(p.x, p.y, 18, 0, Math.PI * 2);
+                ctx.strokeStyle = "#ffffff";
+                ctx.lineWidth = 2;
                 ctx.stroke();
             }
 
-            // 3. Concentric Waypoint Node Reticle
-            ctx.shadowBlur = 0;
-            // Outer Ring with Tick Notches
-            ctx.strokeStyle = themeColor;
-            ctx.lineWidth = 1.8;
-            ctx.beginPath();
-            ctx.arc(p.x, p.y, 17, 0, Math.PI * 2);
-            ctx.stroke();
-
-            // 4 Tick marks at 0, 90, 180, 270
-            const tickR1 = 17;
-            const tickR2 = 21;
-            ctx.lineWidth = 1.2;
-            for (let a = 0; a < Math.PI * 2; a += Math.PI / 2) {
-                ctx.beginPath();
-                ctx.moveTo(p.x + Math.cos(a) * tickR1, p.y + Math.sin(a) * tickR1);
-                ctx.lineTo(p.x + Math.cos(a) * tickR2, p.y + Math.sin(a) * tickR2);
-                ctx.stroke();
-            }
-
-            // Solid Gradient Center Core Badge
-            const coreGrad = ctx.createRadialGradient(p.x, p.y, 2, p.x, p.y, 13);
-            if (isStop) {
-                coreGrad.addColorStop(0, "#00f0ff");
-                coreGrad.addColorStop(1, "#0369a1");
-            } else {
-                coreGrad.addColorStop(0, "#d8b4fe");
-                coreGrad.addColorStop(1, "#6b21a8");
-            }
-            ctx.fillStyle = coreGrad;
+            // Solid Waypoint Badge
+            const badgeColor = isStop ? "#0284c7" : "#7c3aed";
             ctx.beginPath();
             ctx.arc(p.x, p.y, 13, 0, Math.PI * 2);
+            ctx.fillStyle = badgeColor;
             ctx.fill();
+            ctx.strokeStyle = "#ffffff";
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
 
-            // Waypoint Number Text
+            // WP Number
             ctx.fillStyle = "#ffffff";
-            ctx.font = "bold 11px 'JetBrains Mono', monospace";
+            ctx.font = "bold 11px monospace";
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
             ctx.fillText(`${i + 1}`, p.x, p.y);
 
-            // 4. Directional Heading Needle & Gizmo Dial Handle
+            // Heading Direction Needle & Knob
             if (wp.yaw !== null && wp.yaw !== undefined) {
-                const headingLen = 34;
+                const headingLen = 30;
                 const hx = p.x + Math.cos(-wp.yaw) * headingLen;
                 const hy = p.y + Math.sin(-wp.yaw) * headingLen;
 
-                // Needle Line
-                ctx.strokeStyle = themeColor;
-                ctx.lineWidth = 2.2;
+                ctx.strokeStyle = badgeColor;
+                ctx.lineWidth = 2;
                 ctx.beginPath();
-                ctx.moveTo(p.x + Math.cos(-wp.yaw) * 17, p.y + Math.sin(-wp.yaw) * 17);
+                ctx.moveTo(p.x, p.y);
                 ctx.lineTo(hx, hy);
                 ctx.stroke();
 
-                // Interactive Dial Knob at Tip
-                const knobR = isSelected ? 6.5 : 4.5;
-                ctx.fillStyle = "#ffffff";
-                ctx.strokeStyle = themeColor;
-                ctx.lineWidth = 2;
+                // Drag Handle Knob
                 ctx.beginPath();
-                ctx.arc(hx, hy, knobR, 0, Math.PI * 2);
+                ctx.arc(hx, hy, isSelected ? 5 : 4, 0, Math.PI * 2);
+                ctx.fillStyle = "#ffffff";
                 ctx.fill();
+                ctx.strokeStyle = badgeColor;
+                ctx.lineWidth = 1.5;
                 ctx.stroke();
-
-                if (isSelected) {
-                    // Small angle readout near handle
-                    ctx.font = "bold 9px 'JetBrains Mono', monospace";
-                    ctx.fillStyle = "#cbd5e1";
-                    const deg = Math.round((wp.yaw * 180) / Math.PI);
-                    ctx.fillText(`${deg}°`, hx + Math.cos(-wp.yaw) * 12, hy + Math.sin(-wp.yaw) * 12);
-                }
             }
 
-            // 5. Waypoint Coordinate & Mode Label Pill
-            const infoY = p.y + 26;
-            const modeText = isStop ? "STOP" : "FLYBY";
-            const infoText = `${modeText} (${Math.round(wp.x * 1000)}, ${Math.round(wp.y * 1000)})`;
-
-            ctx.font = "bold 9px 'JetBrains Mono', monospace";
-            const infoMetrics = ctx.measureText(infoText);
-            const infoW = infoMetrics.width + 8;
-            const infoH = 14;
-
-            ctx.fillStyle = "rgba(9, 14, 22, 0.85)";
-            ctx.strokeStyle = `rgba(${themeRgb}, 0.4)`;
-            ctx.lineWidth = 1;
-            this._roundRect(ctx, p.x - infoW / 2, infoY - infoH / 2, infoW, infoH, 3, true, true);
-
-            ctx.fillStyle = themeColor;
-            ctx.textAlign = "center";
-            ctx.textBaseline = "middle";
-            ctx.fillText(infoText, p.x, infoY);
+            // Coordinates label below waypoint
+            ctx.fillStyle = "#a1a1aa";
+            ctx.font = "10px monospace";
+            ctx.fillText(`(${Math.round(wp.x * 1000)}, ${Math.round(wp.y * 1000)})`, p.x, p.y + 22);
 
             ctx.restore();
         }
@@ -821,291 +625,90 @@ class ArenaCanvas {
         const p = this.worldToScreen(this.robotPose.x, this.robotPose.y);
         const w = this.robotSize.width * this.scale;
         const l = this.robotSize.length * this.scale;
-        const now = performance.now();
-        const pulse = 0.5 + 0.5 * Math.sin(now * 0.005);
-
-        // Determine Theme Color based on robot navigation state
-        let themeColor = "#10b981"; // Emerald IDLE
-        let themeRgb = "16, 185, 129";
-        let stateText = (this.robotState || "IDLE").toUpperCase();
-        if (stateText === "ALIGN" || stateText === "FINAL_ORIENT") {
-            themeColor = "#f59e0b"; // Amber ALIGN
-            themeRgb = "245, 158, 11";
-        } else if (stateText === "DRIVE") {
-            themeColor = "#00f0ff"; // Cyan DRIVE
-            themeRgb = "0, 240, 255";
-        } else if (stateText === "FLYBY") {
-            themeColor = "#c084fc"; // Purple FLYBY
-            themeRgb = "192, 132, 252";
-        } else if (stateText === "ESTOP" || stateText === "PAUSED") {
-            themeColor = "#f43f5e"; // Rose ALERT
-            themeRgb = "244, 63, 94";
-        }
 
         ctx.save();
-
-        // 1. Animated Underglow / Ground Aura (World space beneath robot)
-        const glowRadius = Math.max(22, (Math.max(w, l) / 2) * (1.25 + pulse * 0.25));
-        const underGlow = ctx.createRadialGradient(p.x, p.y, 5, p.x, p.y, glowRadius);
-        underGlow.addColorStop(0, `rgba(${themeRgb}, ${0.45 + pulse * 0.2})`);
-        underGlow.addColorStop(0.5, `rgba(${themeRgb}, ${0.15 + pulse * 0.1})`);
-        underGlow.addColorStop(1, `rgba(${themeRgb}, 0)`);
-        ctx.fillStyle = underGlow;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, glowRadius, 0, Math.PI * 2);
-        ctx.fill();
-
-        // 2. Transform into Robot Coordinate Frame
         ctx.translate(p.x, p.y);
-        ctx.rotate(-this.robotPose.yaw); // Invert yaw for screen coords
+        ctx.rotate(-this.robotPose.yaw); // Screen coordinate rotation
 
-        // 3. Forward Vision / ArUco Camera FOV Cone (Front-Facing Sensor)
-        // 60-degree FOV, ~0.55m range (550 mm)
-        const fovRange = 0.55 * this.scale;
-        const fovAngleHalf = (30 * Math.PI) / 180;
+        // 1. Camera FOV Cone (Front Sensor) - Clean outline
+        const fovRange = 0.50 * this.scale;
+        const fovHalf = (30 * Math.PI) / 180;
         const camX = l / 2;
-        const camY = 0;
 
         ctx.save();
         ctx.beginPath();
-        ctx.moveTo(camX, camY);
-        ctx.arc(camX, camY, fovRange, -fovAngleHalf, fovAngleHalf);
+        ctx.moveTo(camX, 0);
+        ctx.arc(camX, 0, fovRange, -fovHalf, fovHalf);
         ctx.closePath();
-
-        const fovGrad = ctx.createRadialGradient(camX, camY, 10, camX, camY, fovRange);
-        fovGrad.addColorStop(0, "rgba(0, 240, 255, 0.22)");
-        fovGrad.addColorStop(0.7, "rgba(0, 240, 255, 0.05)");
-        fovGrad.addColorStop(1, "rgba(0, 240, 255, 0.0)");
-        ctx.fillStyle = fovGrad;
+        ctx.fillStyle = "rgba(2, 132, 199, 0.08)";
         ctx.fill();
-
-        // FOV Outer Arc & Center Optical Axis
-        ctx.strokeStyle = "rgba(0, 240, 255, 0.4)";
+        ctx.strokeStyle = "rgba(2, 132, 199, 0.35)";
         ctx.lineWidth = 1;
         ctx.setLineDash([4, 4]);
-        ctx.beginPath();
-        ctx.arc(camX, camY, fovRange, -fovAngleHalf, fovAngleHalf);
-        ctx.stroke();
-
-        // Range rings at 250mm and 400mm
-        ctx.strokeStyle = "rgba(0, 240, 255, 0.2)";
-        ctx.beginPath();
-        ctx.arc(camX, camY, 0.25 * this.scale, -fovAngleHalf, fovAngleHalf);
-        ctx.arc(camX, camY, 0.40 * this.scale, -fovAngleHalf, fovAngleHalf);
-        ctx.stroke();
-
-        // Center optical axis laser
-        ctx.strokeStyle = "rgba(0, 240, 255, 0.7)";
-        ctx.lineWidth = 1.2;
-        ctx.setLineDash([6, 3]);
-        ctx.beginPath();
-        ctx.moveTo(camX, camY);
-        ctx.lineTo(camX + fovRange, camY);
         ctx.stroke();
         ctx.restore();
 
-        // 4. Differential Drive Wheels (Positioned on Left & Right Sides)
-        const wheelW = Math.max(6, 12 * (this.scale / 300));
-        const wheelL = l * 0.42;
-        const wheelYOff = w / 2;
-
-        const drawWheel = (yCenter) => {
-            ctx.save();
-            // Wheel body (Tire)
-            ctx.fillStyle = "#0f172a";
-            ctx.strokeStyle = "#475569";
-            ctx.lineWidth = 1.2;
-            const wx = -wheelL / 2;
-            const wy = yCenter > 0 ? yCenter - wheelW * 0.3 : yCenter - wheelW * 0.7;
-            this._roundRect(ctx, wx, wy, wheelL, wheelW, 3, true, true);
-
-            // Rubber treads
-            ctx.strokeStyle = "#64748b";
-            ctx.lineWidth = 1;
-            const treadCount = 5;
-            for (let i = 1; i < treadCount; i++) {
-                const tx = wx + (wheelL / treadCount) * i;
-                ctx.beginPath();
-                ctx.moveTo(tx, wy);
-                ctx.lineTo(tx, wy + wheelW);
-                ctx.stroke();
-            }
-
-            // Anodized center hub
-            ctx.fillStyle = themeColor;
-            ctx.beginPath();
-            ctx.arc(0, wy + wheelW / 2, Math.max(2, wheelW * 0.22), 0, Math.PI * 2);
-            ctx.fill();
-            ctx.restore();
-        };
-
-        drawWheel(-wheelYOff); // Left wheel
-        drawWheel(wheelYOff);  // Right wheel
-
-        // 5. Front & Rear Omni / Ball Casters
-        const drawCaster = (cx, cy) => {
-            ctx.save();
-            ctx.fillStyle = "#1e293b";
-            ctx.strokeStyle = "#334155";
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.arc(cx, cy, Math.max(4, 7 * (this.scale / 300)), 0, Math.PI * 2);
-            ctx.fill();
-            ctx.stroke();
-
-            // Metallic steel ball highlight
-            ctx.fillStyle = "#cbd5e1";
-            ctx.beginPath();
-            ctx.arc(cx - 1, cy - 1, Math.max(2, 3.5 * (this.scale / 300)), 0, Math.PI * 2);
-            ctx.fill();
-            ctx.restore();
-        };
-
-        drawCaster(l * 0.38, 0);  // Front ball caster
-        drawCaster(-l * 0.38, 0); // Rear ball caster
-
-        // 6. Main Chassis Body (Sleek Matte Aerospace Deck with Chamfers)
-        ctx.save();
-        ctx.shadowColor = `rgba(${themeRgb}, 0.5)`;
-        ctx.shadowBlur = 12;
-
-        const bodyGrad = ctx.createLinearGradient(-l / 2, -w / 2, l / 2, w / 2);
-        bodyGrad.addColorStop(0, "#0d1522");
-        bodyGrad.addColorStop(0.5, "#142033");
-        bodyGrad.addColorStop(1, "#0a0f19");
-
-        ctx.fillStyle = bodyGrad;
-        ctx.strokeStyle = themeColor;
-        ctx.lineWidth = 2.2;
-        this._roundRect(ctx, -l / 2, -w / 2, l, w, Math.max(6, 12 * (this.scale / 300)), true, true);
-        ctx.restore();
-
-        // 7. Chassis Surface Details (Panel Lines, Mounting Stand-offs)
-        ctx.strokeStyle = "rgba(255, 255, 255, 0.08)";
+        // 2. Wheels (Differential Axle)
+        const wheelW = Math.max(5, 10 * (this.scale / 300));
+        const wheelL = l * 0.40;
+        ctx.fillStyle = "#1e293b";
+        ctx.strokeStyle = "#475569";
         ctx.lineWidth = 1;
-        const inset = Math.max(4, 7 * (this.scale / 300));
-        this._roundRect(ctx, -l / 2 + inset, -w / 2 + inset, l - inset * 2, w - inset * 2, 8, false, true);
+        // Left Wheel
+        this._roundRect(ctx, -wheelL / 2, -w / 2 - wheelW * 0.5, wheelL, wheelW, 2, true, true);
+        // Right Wheel
+        this._roundRect(ctx, -wheelL / 2, w / 2 - wheelW * 0.5, wheelL, wheelW, 2, true, true);
 
-        // Brass corner standoffs
-        const cornerOffX = l / 2 - inset - 3;
-        const cornerOffY = w / 2 - inset - 3;
-        const drawStandoff = (sx, sy) => {
-            ctx.fillStyle = "#f59e0b";
-            ctx.beginPath();
-            ctx.arc(sx, sy, 2.5, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = "#0c1017";
-            ctx.beginPath();
-            ctx.arc(sx, sy, 1.0, 0, Math.PI * 2);
-            ctx.fill();
-        };
-        drawStandoff(-cornerOffX, -cornerOffY);
-        drawStandoff(cornerOffX, -cornerOffY);
-        drawStandoff(-cornerOffX, cornerOffY);
-        drawStandoff(cornerOffX, cornerOffY);
+        // 3. Robot Chassis Footprint
+        let borderColor = "#16a34a"; // Green when idle
+        let fillColor = "rgba(22, 163, 74, 0.20)";
+        const s = (this.robotState || "IDLE").toUpperCase();
+        if (s === "DRIVE") {
+            borderColor = "#0284c7";
+            fillColor = "rgba(2, 132, 199, 0.25)";
+        } else if (s === "ALIGN" || s === "FINAL_ORIENT") {
+            borderColor = "#d97706";
+            fillColor = "rgba(217, 119, 6, 0.25)";
+        } else if (s === "FLYBY") {
+            borderColor = "#7c3aed";
+            fillColor = "rgba(124, 58, 237, 0.25)";
+        } else if (s === "ESTOP" || s === "PAUSED") {
+            borderColor = "#dc2626";
+            fillColor = "rgba(220, 38, 38, 0.25)";
+        }
 
-        // 8. Forward Direction Nose Chevron
-        ctx.fillStyle = themeColor;
+        ctx.fillStyle = fillColor;
+        ctx.strokeStyle = borderColor;
+        ctx.lineWidth = 2;
+        this._roundRect(ctx, -l / 2, -w / 2, l, w, 4, true, true);
+
+        // 4. Front Directional Arrow
+        ctx.fillStyle = borderColor;
         ctx.beginPath();
-        const frontX = l / 2 - 2;
-        ctx.moveTo(frontX, 0);
-        ctx.lineTo(frontX - 14, -w * 0.22);
-        ctx.lineTo(frontX - 9, 0);
-        ctx.lineTo(frontX - 14, w * 0.22);
+        ctx.moveTo(l / 2 - 2, 0);
+        ctx.lineTo(l / 2 - 14, -w * 0.22);
+        ctx.lineTo(l / 2 - 10, 0);
+        ctx.lineTo(l / 2 - 14, w * 0.22);
         ctx.closePath();
         ctx.fill();
 
-        // 9. Central Electronics / Turret / Rotating LIDAR Unit
-        const turretRadius = Math.max(10, l * 0.22);
-        ctx.fillStyle = "#0b121e";
-        ctx.strokeStyle = "#2e405b";
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.arc(0, 0, turretRadius, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-
-        // Rotating radar / sensor beam sweep
-        const sweepAngle = (now * 0.003) % (Math.PI * 2);
-        const sweepGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, turretRadius);
-        sweepGrad.addColorStop(0, `rgba(${themeRgb}, 0.6)`);
-        sweepGrad.addColorStop(1, `rgba(${themeRgb}, 0.0)`);
-
-        ctx.save();
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.arc(0, 0, turretRadius, sweepAngle - 0.7, sweepAngle);
-        ctx.closePath();
-        ctx.fillStyle = sweepGrad;
-        ctx.fill();
-        ctx.restore();
-
-        // Center Status Beacon Dome
-        ctx.fillStyle = themeColor;
-        ctx.shadowColor = themeColor;
-        ctx.shadowBlur = 8;
-        ctx.beginPath();
-        ctx.arc(0, 0, Math.max(3, 4.5 * (this.scale / 300)), 0, Math.PI * 2);
-        ctx.fill();
-
-        // 10. Kinematic Center Crosshair Reticle (Differential Axle Center)
-        ctx.strokeStyle = "rgba(255, 255, 255, 0.7)";
+        // 5. Center of Rotation Crosshair
+        ctx.strokeStyle = "#ffffff";
         ctx.lineWidth = 1;
-        ctx.setLineDash([]);
-        const retLen = 8;
         ctx.beginPath();
-        ctx.moveTo(-retLen, 0); ctx.lineTo(retLen, 0);
-        ctx.moveTo(0, -retLen); ctx.lineTo(0, retLen);
+        ctx.moveTo(-6, 0); ctx.lineTo(6, 0);
+        ctx.moveTo(0, -6); ctx.lineTo(0, 6);
         ctx.stroke();
-
-        // 11. Forward Extended Laser Pointer
-        const laserLen = Math.max(25, l * 0.6);
-        const laserGrad = ctx.createLinearGradient(l / 2, 0, l / 2 + laserLen, 0);
-        laserGrad.addColorStop(0, themeColor);
-        laserGrad.addColorStop(1, "rgba(0, 240, 255, 0)");
-
-        ctx.strokeStyle = laserGrad;
-        ctx.lineWidth = 2.0;
-        ctx.beginPath();
-        ctx.moveTo(l / 2, 0);
-        ctx.lineTo(l / 2 + laserLen, 0);
-        ctx.stroke();
-
-        // Tip targeting cross
-        ctx.fillStyle = themeColor;
-        ctx.beginPath();
-        ctx.arc(l / 2 + laserLen, 0, 3, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Camera lens housing at front
-        ctx.fillStyle = "#0284c7";
-        ctx.strokeStyle = "#38bdf8";
-        ctx.lineWidth = 1.5;
-        this._roundRect(ctx, l / 2 - 4, -8, 8, 16, 2, true, true);
-        ctx.fillStyle = "#00f0ff";
-        ctx.beginPath();
-        ctx.arc(l / 2 + 1, 0, 2.5, 0, Math.PI * 2);
-        ctx.fill();
 
         ctx.restore();
 
-        // 12. Monospace HUD Tag Below Robot (World Orientation)
+        // 6. Clean Text Tag
         ctx.save();
-        ctx.font = "bold 10px 'JetBrains Mono', monospace";
+        ctx.font = "10px monospace";
         ctx.textAlign = "center";
-        const tagY = p.y + (w / 2) + 20;
-
-        // Background pill
-        const tagText = `${stateText} | ${Math.round(this.robotPose.x * 1000)}, ${Math.round(this.robotPose.y * 1000)} mm | ${(this.robotPose.yaw * 180 / Math.PI).toFixed(0)}°`;
-        const metrics = ctx.measureText(tagText);
-        const padX = 8;
-        ctx.fillStyle = "rgba(7, 10, 15, 0.85)";
-        ctx.strokeStyle = `rgba(${themeRgb}, 0.5)`;
-        ctx.lineWidth = 1;
-        this._roundRect(ctx, p.x - metrics.width / 2 - padX, tagY - 10, metrics.width + padX * 2, 16, 4, true, true);
-
-        ctx.fillStyle = themeColor;
-        ctx.fillText(tagText, p.x, tagY + 2);
+        ctx.fillStyle = "#cbd5e1";
+        const deg = Math.round((this.robotPose.yaw * 180) / Math.PI);
+        ctx.fillText(`(${Math.round(this.robotPose.x * 1000)}, ${Math.round(this.robotPose.y * 1000)}) | ${deg}°`, p.x, p.y + (w / 2) + 16);
         ctx.restore();
     }
 

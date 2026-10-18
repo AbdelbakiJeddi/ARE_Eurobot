@@ -395,10 +395,6 @@ class NavStudioApp {
         if (yawEl) yawEl.innerText = `${this.status.pose.yaw_deg.toFixed(1)}°`;
         if (yawRadEl) yawRadEl.innerText = `${((this.status.pose.yaw_deg * Math.PI) / 180).toFixed(2)} rad`;
         if (linVEl) linVEl.innerText = `${this.status.velocity.linear.toFixed(2)} m/s`;
-        if (linVBar) {
-            const pct = Math.min(100, Math.round((Math.abs(this.status.velocity.linear) / 0.5) * 100));
-            linVBar.style.width = `${pct}%`;
-        }
         if (angWEl) angWEl.innerText = `${this.status.velocity.angular.toFixed(2)} rad/s`;
         if (distEl) distEl.innerText = `${Math.round(this.status.metrics.distance_to_go * 1000)} mm`;
         if (errEl) errEl.innerText = `Heading Err: ${this.status.metrics.heading_err_deg.toFixed(1)}°`;
@@ -479,8 +475,8 @@ class NavStudioApp {
                         <span style="font-size:11px;font-weight:700;color:#e2e8f0;">WP #${idx + 1}</span>
                     </div>
                     <div style="display:flex;align-items:center;gap:6px;">
-                        <button class="pill-mode ${isStop ? "stop" : "flyby"}" data-toggle-mode="${idx}" title="Toggle between precision STOP and FLYBY passing">
-                            ${isStop ? "● STOP" : "⤹ FLYBY"}
+                        <button class="pill-mode ${isStop ? "stop" : "flyby"}" data-toggle-mode="${idx}" title="Toggle between STOP and FLYBY">
+                            ${isStop ? "STOP" : "FLYBY"}
                         </button>
                         <button class="btn-del-wp" data-del="${idx}" title="Delete waypoint">✕</button>
                     </div>
