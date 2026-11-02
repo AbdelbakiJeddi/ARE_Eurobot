@@ -1,9 +1,6 @@
 simple_navigator:
   ros__parameters:
-    # ── waypoint ─────────────────────────────────────────────────────────
-    wp_x: 0.0            # target x, arena frame [m]
-    wp_y: 0.0            # target y, arena frame [m]
-    wp_yaw: 0.0          # final heading after arrival [rad]
+    standalone_mode: false
 
     # ── rotate (ALIGN & ORIENT) ──────────────────────────────────────────
     kp_rotate: 1.5
@@ -32,3 +29,15 @@ simple_navigator:
     progress_timeout: 10.0 # s without measured drive progress
     progress_epsilon: 0.01 # m required progress
     rate_hz: 20.0
+
+waypoint_follower:
+  ros__parameters:
+    loop: false
+    server_timeout: 20.0
+    # Waypoints format: [x, y, yaw_rad, hold_sec, ...]
+    waypoints: [
+      0.5, 0.0, 0.0, 1.0,        # WP 1: 0.5m forward, hold 1s
+      0.5, 0.5, 1.5708, 1.0,     # WP 2: corner (+Y), hold 1s
+      0.0, 0.5, 3.1415, 1.0,     # WP 3: face (-X), hold 1s
+      0.0, 0.0, 0.0, 0.0         # WP 4: return to start
+    ]
