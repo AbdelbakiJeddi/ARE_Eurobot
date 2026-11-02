@@ -13,6 +13,9 @@ install(PROGRAMS
   ${PROJECT_NAME}/path_visualizer.py
   ${PROJECT_NAME}/wheel_odometry_logger.py
   ${PROJECT_NAME}/pid_gains_tunning.py
+  ${PROJECT_NAME}/tune_arduino_pid.py
+  ${PROJECT_NAME}/calibrate_kinematics.py
+  ${PROJECT_NAME}/tune_navigation.py
   DESTINATION lib/${PROJECT_NAME}
 )
 
