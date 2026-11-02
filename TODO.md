@@ -52,24 +52,22 @@ NEED_POSE → ALIGN → DRIVE → (ORIENT) → NEXT → DONE
   - [ ] steer_pd() → steer_pid() (add ki, anti-windup)
   - [ ] Settled exit: dist < tol AND |speed| < thresh
   - [ ] TEST: 2 m straight. No drift. No overshoot.
-- [ ] STAGE 3 — one point = ALIGN + DRIVE
-  - [ ] bearing = atan2(dy,dx) → ALIGN → DRIVE profiler+PID
-  - [ ] re-align if heading err too big
+- [x] STAGE 3 — one point = ALIGN + DRIVE
+  - [x] bearing = atan2(dy,dx) → ALIGN → DRIVE profiler+PID
+  - [x] re-align if heading err too big
   - [ ] TEST: several scattered points from one start
-- [ ] STAGE 4 — point list (mission)
-  - [ ] wp_n.x/y[/yaw] params, index pointer, hold time, stop at last
-  - [ ] optional ORIENT per point
+- [x] STAGE 4 — point list (mission)
+  - [x] waypoint_follower action client with ordered waypoint list & hold times
+  - [x] optional ORIENT per point
   - [ ] TEST: 4-point lap
-- [ ] STAGE 5 — protections
-  - [ ] odom stale stop+abort
-  - [ ] per-state timeout / no-progress stop+abort
-  - [ ] shutdown publishes v=0 w=0
-- [ ] STAGE 6 — becomes an ACTION SERVER (after testing + tuning)
-  - [ ] Wrap simple_navigator as `navigate_to_pose` action server
-      (goal = waypoint from message, feedback, cancel). Replaces go_to_goal_server.
-      Control stays profile+PID. See Section 10 — the action server is its
-      interface to the strategy setter.
-  - [ ] Kill go_to_goal_server.py + go_to_goal_client.py once it lands.
+- [x] STAGE 5 — protections
+  - [x] odom stale stop+abort
+  - [x] per-state timeout / no-progress stop+abort
+  - [x] shutdown publishes v=0 w=0
+- [x] STAGE 6 — becomes an ACTION SERVER
+  - [x] Wrap simple_navigator as `navigate_to_pose` action server
+      (goal = target_pose from NavigateToPose.action, feedback, cancel).
+      Control stays profile+PID. Interfaced with waypoint_follower and future strategy setter.
 
 ### PARAMS (grow each stage)
 
@@ -95,13 +93,12 @@ NEED_POSE → ALIGN → DRIVE → (ORIENT) → NEXT → DONE
 ---
 
 ## 2. LAUNCH — clean up
-
-- [ ] DUPLICATION: real_robot.launch.py and hardware.launch.py start the SAME stuff
-      (state pub, controller_manager, spawners, twist_relay). Pick ONE owner. Other includes it.
-- [ ] MAGIC TIMERS: TimerAction 2/4/6/8/10 s everywhere. Fragile. Use OnProcessExit/events.
-- [ ] PATHS: string concat / GetPackageShare hack. Use PathJoinSubstitution + os.path.join.
-- [ ] control.launch.py: FindPackageShare().find()+'/config' inline. Kill it.
-- [ ] Which launch is THE entrypoint? real_robot or hardware? Pick, document.
+- [x] DUPLICATION: real_robot.launch.py is THE single bringup entrypoint. Removed redundant hardware.launch.py reliance.
+- [x] MAGIC TIMERS: Eliminated TimerAction. Controllers & navigation sequenced cleanly using OnProcessExit events.
+- [x] PATHS: Replaced string concat / hack with PathJoinSubstitution across all launch files.
+- [x] control.launch.py: Clean PathJoinSubstitution for parameters YAML and support for waypoint_follower.
+- [x] Which launch is THE entrypoint? `real_robot.launch.py` is the official bringup entrypoint.
+- [x] REMOVED REDUNDANCY: Killed conflicting `twist_relay` node.
 - [ ] display.launch.py still works for URDF/RViz test?
 - [ ] localization.launch.py: is mpu6050_driver.py console_script in setup.py?
 

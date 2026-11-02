@@ -10,12 +10,12 @@ ekf_filter_node:
     base_link_frame: base_footprint
     world_frame: odom
 
-    imu0: /imu/out
+    imu0: /imu/data_raw
     imu0_config:
       [false, false, false,   # x, y, z
-       false, false, true,   # roll, pitch, yaw
+       false, false, false,   # roll, pitch, yaw
        false, false, false,   # vx, vy, vz
-       false, false, false,    # vroll, vpitch, vyaw ← gyro.z only
+       false, false, true,    # vroll, vpitch, vyaw ← gyro.z only
        false, false, false]   # ax, ay, az
     imu0_differential: false
     imu0_remove_gravitational_acceleration: false

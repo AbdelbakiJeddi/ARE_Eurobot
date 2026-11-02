@@ -1,9 +1,6 @@
-import os
-
 from launch import LaunchDescription
 from launch.actions import (
     DeclareLaunchArgument,
-    ExecuteProcess,
     IncludeLaunchDescription,
     RegisterEventHandler,
 )
@@ -21,19 +18,39 @@ from launch_ros.substitutions import FindPackageShare
 
 def generate_launch_description():
     """
-    Real-robot bringup entrypoint.
+    Robust real-robot bringup entrypoint.
 
-    No magic timers: the controller spawners self-wait on the controller
-    manager (--controller-manager-timeout). Navigation is gated on an
-    event: it only starts after `ros2 topic wait` sees the first
-    /odometry/filtered message from the EKF.
+    Lifecycle Sequencing:
+      1. robot_state_publisher + controller_manager + localization start up.
+      2. joint_state_broadcaster is spawned.
+      3. On joint_state_broadcaster exit -> wheel_controller (myrobot_controller) is spawned.
+      4. On wheel_controller exit -> navigation stack (simple_navigator + waypoint_follower)
+         starts if launch_navigation:=true.
+      5. Inside simple_navigator -> safely gates in-process until /odometry/filtered is valid.
+      6. Inside waypoint_follower -> safely waits for /navigate_to_pose action server.
+
+    No magic timers. No shell-spawned CLI processes. No conflicting command relays.
     """
+    use_sim_time = LaunchConfiguration("use_sim_time")
+    use_sim_time_arg = DeclareLaunchArgument(
+        "use_sim_time",
+        default_value="false",
+        description="Use simulation clock.",
+    )
+
+    launch_navigation = LaunchConfiguration("launch_navigation")
     use_nav_arg = DeclareLaunchArgument(
         "launch_navigation",
-        default_value="false",
-        description="Set to 'true' to also launch the navigation stack.",
+        default_value="true",
+        description="Set to 'true' to launch navigation once controllers are active.",
     )
-    launch_navigation = LaunchConfiguration("launch_navigation")
+
+    launch_follower = LaunchConfiguration("launch_follower")
+    use_follower_arg = DeclareLaunchArgument(
+        "launch_follower",
+        default_value="true",
+        description="Set to 'true' to start waypoint mission follower once navigator is active.",
+    )
 
     robot_description = ParameterValue(
         Command([
@@ -54,7 +71,10 @@ def generate_launch_description():
     robot_state_publisher = Node(
         package="robot_state_publisher",
         executable="robot_state_publisher",
-        parameters=[{"robot_description": robot_description}],
+        parameters=[
+            {"robot_description": robot_description},
+            {"use_sim_time": use_sim_time},
+        ],
         output="screen",
     )
 
@@ -64,19 +84,13 @@ def generate_launch_description():
         parameters=[
             {"robot_description": robot_description},
             controllers_yaml,
+            {"use_sim_time": use_sim_time},
         ],
         output="screen",
     )
 
-    # Bridge /cmd_vel → /myrobot_controller/cmd_vel (TwistStamped)
-    twist_relay = Node(
-        package="myrobot_control",
-        executable="twist_relay.py",
-        name="twist_relay",
-        output="screen",
-    )
-
-    # Spawners self-wait on the controller manager (no timer needed).
+    # ── Sequenced Spawners ───────────────────────────────────────────────
+    # 1. Spawn joint_state_broadcaster first
     joint_state_broadcaster_spawner = Node(
         package="controller_manager",
         executable="spawner",
@@ -88,6 +102,7 @@ def generate_launch_description():
         output="screen",
     )
 
+    # 2. Spawn wheel_controller only after joint_state_broadcaster succeeds
     wheel_controller_spawner = Node(
         package="controller_manager",
         executable="spawner",
@@ -99,43 +114,51 @@ def generate_launch_description():
         output="screen",
     )
 
+    start_wheel_controller_after_jsb = RegisterEventHandler(
+        OnProcessExit(
+            target_action=joint_state_broadcaster_spawner,
+            on_exit=[wheel_controller_spawner],
+        )
+    )
+
+    # ── Localization ─────────────────────────────────────────────────────
     localization = IncludeLaunchDescription(
         PathJoinSubstitution([
             FindPackageShare("myrobot_localization"),
             "launch", "localization.launch.py",
         ]),
+        launch_arguments={"use_sim_time": use_sim_time}.items(),
     )
 
-    # Block until the EKF publishes its first filtered odometry message,
-    # then start navigation. Exits 0 when the topic has a message.
-    wait_for_odom = ExecuteProcess(
-        cmd=["ros2", "topic", "wait", "/odometry/filtered"],
-        output="screen",
-    )
-
+    # ── Navigation Stack ─────────────────────────────────────────────────
     navigation = IncludeLaunchDescription(
         PathJoinSubstitution([
             FindPackageShare("myrobot_control"),
             "launch", "control.launch.py",
         ]),
+        launch_arguments={
+            "use_sim_time": use_sim_time,
+            "launch_follower": launch_follower,
+        }.items(),
         condition=IfCondition(launch_navigation),
     )
 
-    start_navigation_after_odom = RegisterEventHandler(
+    # Start navigation only after wheel_controller is active and publishing odom
+    start_navigation_after_wheel_controller = RegisterEventHandler(
         OnProcessExit(
-            target_action=wait_for_odom,
+            target_action=wheel_controller_spawner,
             on_exit=[navigation],
         )
     )
 
     return LaunchDescription([
+        use_sim_time_arg,
         use_nav_arg,
+        use_follower_arg,
         robot_state_publisher,
         controller_manager,
-        twist_relay,
         joint_state_broadcaster_spawner,
-        wheel_controller_spawner,
+        start_wheel_controller_after_jsb,
         localization,
-        wait_for_odom,
-        start_navigation_after_odom,
+        start_navigation_after_wheel_controller,
     ])

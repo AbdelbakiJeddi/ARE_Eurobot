@@ -21,7 +21,7 @@ Single-responsibility ROS 2 packages under `src/`:
 | `myrobot_hardware`     | ros2_control `SystemInterface` plugin (C++) + Arduino firmware (robot_control, feedforward) |
 | `myrobot_localization` | MPU6050 IMU driver + robot_localization EKF config                                          |
 | `myrobot_control`      | GoToGoal action server/client, twist_relay, simple_navigator                                |
-| `myrobot_utils`        | Diagnostics: odom_logger, path_visualizer, wheel_odometry_logger                            |
+| `myrobot_utils`        | Diagnostics & Tuning: kinematics, Arduino PID, navigation PID (see [myrobot_utils/README.md](src/myrobot_utils/README.md)) |
 | `myrobot_bringup`      | Central launch entry point + all configs, maps, waypoints                                   |
 
 ## Run
