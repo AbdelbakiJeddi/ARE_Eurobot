@@ -14,6 +14,7 @@ install(
 install(PROGRAMS
   ${PROJECT_NAME}/twist_relay.py
   ${PROJECT_NAME}/simple_navigator.py
+  ${PROJECT_NAME}/waypoint_follower.py
   DESTINATION lib/${PROJECT_NAME}
 )
 
