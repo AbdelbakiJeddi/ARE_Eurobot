@@ -9,3 +9,6 @@ pycache__/*
 
 my_tasks/
 HANDOVER.md
+
+# FreeCAD backups
+*.FCBak
