@@ -1,6 +1,7 @@
 # Firmware — motor control & tuning
 
 ## Files
+- `stm32f407_robot_control/` — same logic ported to STM32F407VG (CMake + HAL). Same serial protocol, see its README.
 - `robot_control/robot_control.ino` — main firmware flashed to the Arduino. Talks to the
   ROS 2 `myrobot_hardware` ros2_control plugin over serial (`r<sign><vel>,l<sign><vel>,`).
   Per-wheel PI velocity control with feedforward: `pwm = PI_output + max(0,kS) + kV*|cmd_vel|`.
