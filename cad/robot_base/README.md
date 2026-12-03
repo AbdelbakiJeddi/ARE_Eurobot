@@ -16,7 +16,6 @@ Frame: origin = floor between drive-wheel contacts (rotation center). +X fwd, +Y
 | Drive | 2x JGB37-520 + Hall encoder, 85 mm wheel | axle centered, wheels at plate edge, track 260 mm |
 | Casters | 2x Pololu #955 (3/4" metal ball), official STEP in vendor/ | X = ±105, 2x M2 @ 15.5 mm |
 | Sensors | MPU6050 IMU | |
-| Electronics | RPi 5, Arduino Mega, 3S 2200 LiPo, driver zone, power zone | |
 | Deck | 4x M4 standoff, 80 mm | (±113, ±145) |
 
 ## Checks (script output)

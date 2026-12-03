@@ -82,12 +82,6 @@ BRK_GUSSET_T = 4.0
 
 # --- Electronics (placeholders, real outlines) --------------------------------
 STANDOFF_H = 6.0
-RPI5 = dict(l=85.0, w=56.0, h=17.0, holes=[(3.5, 3.5), (61.5, 3.5), (3.5, 52.5), (61.5, 52.5)])
-MEGA = dict(l=101.6, w=53.3, h=15.0,
-            holes=[(13.97, 2.54), (15.24, 50.8), (66.04, 7.62), (66.04, 35.56), (90.17, 50.8), (96.52, 2.54)])
-BATTERY = dict(l=106.0, w=35.0, h=25.0)  # VERIFY: 3S 2200 mAh LiPo, size varies by brand
-DRIVER = dict(l=85.0, w=56.0, h=20.0)  # VERIFY: dual motor driver placeholder (e.g. Cytron MDD10A)
-POWER = dict(l=60.0, w=50.0, h=20.0)  # XT60 + fuse + switch + buck converter zone
 GY521 = dict(l=21.2, w=16.4, t=1.6)
 
 # --- Upper-deck standoffs (M4) ------------------------------------------------
@@ -302,31 +296,6 @@ def build():
     add("Sensors", "IMU_Standoffs", imu_so, C_STEEL)
     plate_holes += [(x, y, 3.4) for x, y in pts]
 
-    # --- electronics ---
-    r = RPI5
-    pi, pi_so, pts = board(48.0, -105.0, r['l'], r['w'], r['h'],
-                           [(hl, hw) for hl, hw in r['holes']], "rpi")
-    add("Electronics", "RaspberryPi5", pi, C_PCB)
-    add("Electronics", "RPi5_Standoffs_M2_5", pi_so, C_STEEL)
-    plate_holes += [(x, y, 2.7) for x, y in pts]
-
-    m = MEGA
-    mega, mega_so, pts = board(50.0, 12.0, m['l'], m['w'], m['h'],
-                               [(hl, hw) for hl, hw in m['holes']], "mega")
-    add("Electronics", "Arduino_Mega2560", mega, C_PCB)
-    add("Electronics", "Mega_Standoffs_M3", mega_so, C_STEEL)
-    plate_holes += [(x, y, 3.4) for x, y in pts]
-
-    b = BATTERY
-    add("Electronics", "Battery_LiPo_3S_2200",
-        rbox(-27.0 - b['w'], -27.0, -b['l'] / 2, b['l'] / 2, PT, PT + b['h'], 2.0), C_BATT)
-    d = DRIVER
-    add("Electronics", "Motor_Driver_Zone",
-        rbox(-122.0, -122.0 + d['w'], -27.0 - d['l'], -27.0, PT, PT + d['h']), C_RED, transp=40)
-    p = POWER
-    add("Electronics", "Power_Fuse_DCDC_Zone",
-        rbox(-122.0, -122.0 + p['w'], 27.0, 27.0 + p['l'], PT, PT + p['h']), C_RED, transp=40)
-
     # --- upper deck standoffs (ghost) ---
     sx, sy = DECK_STANDOFF_XY
     so = fuse_all([cyl_z(4.0, PT, PT + DECK_STANDOFF_H, ix * sx, iy * sy)
@@ -343,13 +312,6 @@ def build():
         drive = rbox(-(WHEEL_D / 2 + 4), WHEEL_D / 2 + 4, min(y_in, y_out), max(y_in, y_out),
                      PLATE_Z0 - 1, PT + 1, 3.0)
         cuts.append(drive)
-    # battery strap slots
-    for sy_ in (-28.0, 28.0):
-        for x0 in (-27.0 - BATTERY['w'] - 6.0, -24.0):
-            cuts.append(rbox(x0, x0 + 3.0, sy_ - 11.0, sy_ + 11.0, PLATE_Z0 - 1, PT + 1, 1.4))
-    # cable pass-throughs
-    for y in (-40.0, 40.0):
-        cuts.append(cyl_z(8.0, PLATE_Z0 - 1, PT + 1, -100.0, y * 0.0 + y))
     cuts += [cyl_z(dd / 2.0, PLATE_Z0 - 1, PT + 1, x, y) for x, y, dd in plate_holes]
     plate = cut_all(plate, cuts)
     parts.insert(0, ("Structure", "Base_Plate_5mm_Alu", plate, C_ALU, True, 0))
@@ -449,11 +411,6 @@ MASS_FIXED = {
     "Motor_JGB37_520": 0.200,
     "Drive_Wheel_85": 0.075,
     "Caster_Pololu955": 0.033,
-    "RaspberryPi5": 0.046,
-    "Arduino_Mega2560": 0.037,
-    "Battery_LiPo_3S_2200": 0.180,
-    "Motor_Driver_Zone": 0.100,
-    "Power_Fuse_DCDC_Zone": 0.080,
     "IMU_MPU6050_GY521": 0.005,
     "Deck_Standoffs_M4_80mm": 0.050,
 }
