@@ -5,5 +5,5 @@ log/*
 install/*
 docs/*
 *.log
-pycache__/*
+__pycache__/
 *.pyc
