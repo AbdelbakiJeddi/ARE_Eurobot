@@ -4,7 +4,7 @@ build/*
 log/*
 install/*
 *.log
-pycache__/*
+__pycache__/
 *.pyc
 
 my_tasks/
