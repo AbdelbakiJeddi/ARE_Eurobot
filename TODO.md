@@ -1,7 +1,6 @@
 # TODO — myrobot
 
 > STONE TABLE OF WORK. READ. DO. CHECK. DONE.
-> One task = one PR. Use docs/templates. See CONVENTIONS (bottom).
 
 ---
 
@@ -236,7 +235,7 @@ task_slot ∈ { PICK_2, DELIVER_PANTRY, DELIVER_NEST, RETURN_NEST, CORNER_REZERO
   - Near corner/ArUco waypoint → hold, re-localize.
   - Corner bump → hard re-zero odom, continue.
 - Deadline law: last X s reserved for RETURN_NEST (non-negotiable).
-- Decision table (next PR after design doc): which crate-pick first,
+- Decision table (after design doc): which crate-pick first,
   pantry vs nest fallback per zone, retry/skip on failure.
 
 ### DELIVERY PLAN
@@ -259,7 +258,7 @@ task_slot ∈ { PICK_2, DELIVER_PANTRY, DELIVER_NEST, RETURN_NEST, CORNER_REZERO
 
 ---
 
-## CONVENTIONS (the law)
+## CONVENTIONS
 
-- One task = one PR. Branch `type/CU-id-slug`. Conventional commits. Template in docs/.
-- Tuning changed: document old vs new vs why + test link. NEVER silent retune.
+- Conventional commits.
+- Tuning changed: note old vs new vs why. No silent retune.
