@@ -1,81 +1,86 @@
-# myrobot — Eurobot 2026 differential-drive robot
+# ARE_Eurobot — ROS 2 Differential-Drive Stack (Eurobot 2027)
 
-ROS 2 workspace for our Eurobot 2026 robot: hardware interface, motor firmware, localization and a simple waypoint navigator.
+Minimal, self-contained ROS 2 navigation stack for our Eurobot 2027 robot. No `ros2_control`, no `robot_localization`, no spawner chains — just **4 core nodes** with pure-Python logic separated from thin ROS wrappers.
 
 - **Platform:** Raspberry Pi 5, Ubuntu 24.04, ROS 2 Jazzy
-- **Motor controller:** Arduino Uno or STM32F407 (same serial protocol)
+- **Motor controller:** Arduino Uno or STM32F407VG (same serial protocol)
 - **Sensors:** 2x JGB37-520 Hall encoders, MPU6050 IMU
 
-## Branches
+## Runtime Nodes
 
-| Branch | Content | Status |
+```
+                    /cmd_vel                  L:v,R:w (serial)
+  navigator_node ───────────► base_node ───────────────────────► STM32 / Arduino
+        ▲                         │                                     │
+        │ /odom                   │ /wheel/odom                         │ /imu/data_raw
+        │                         ▼                                     ▼
+  localization_node ◄─────────────┴───────────────────────────── imu_node (MPU6050)
+        ▲
+        │ /pose_anchor (future ArUco anchors)
+```
+
+| Node | Package | Job |
 | --- | --- | --- |
-| `main` | Stable base, task list (`tasks/`) | Behind all feature branches |
-| `feature/real/simple_nav` | **Real robot**: simple navigator, tuning tools, CAD base, STM32 firmware | Active, this README |
-| `feature/real/nav_studio` | Real robot + `nav_studio` web UI (pose setting, telemetry) | Forked from `simple_nav` (Sep) |
-| `feature/computer_vision` | Gazebo sim + Nav2 + Eurobot 2026 arena + camera simulation | Includes `feature/nav2` |
-| `feature/sim/simple_nav` | Gazebo sim of the simple navigator (GoToPose, waypoints) | Old (Jun 2026) |
+| `base_node` | `myrobot_hardware` | Serial to MCU (`/cmd_vel` → wheels, encoders → `/wheel/odom` + `/joint_states`) |
+| `imu_node` | `myrobot_localization` | Calibrated MPU6050 I2C driver → `/imu/data_raw` |
+| `localization_node` | `myrobot_localization` | 2D EKF (`/wheel/odom` + gyro Z + future `/pose_anchor`) → `/odom` + TF |
+| `navigator_node` | `myrobot_control` | `/navigate_to_pose` action server: turn, drive, stop and verify, final turn (brakes before re-aligning, creeps if it stops off the point) |
+| `mission_runner_node` | `myrobot_control` | Optional: runs named-waypoint YAML missions via `/navigate_to_pose` |
 
-## Packages (`src/`)
+Other packages:
+- `myrobot_interfaces` — `NavigateToPose.action`, `ResetPose.srv`
+- `myrobot_description` — CAD-generated URDF (`robot_base_cad.xacro`), STL meshes, RViz
+- `myrobot_bringup` — single launch file (`real_robot.launch.py`), node config (`config/robot.yaml`), YAML missions
+- `cad/robot_base/` — parametric FreeCAD model that generates the URDF meshes
+- `tools/` — standalone calibration and tuning scripts
 
-| Package | Responsibility |
-| --- | --- |
-| `myrobot_interfaces` | `NavigateToPose.action`, `MotorFeedback.msg` |
-| `myrobot_description` | URDF/xacro model (CAD-generated base), meshes, RViz |
-| `myrobot_hardware` | ros2_control `SystemInterface` plugin (C++), serial to motor controller. Firmware in [`firmware/`](src/myrobot_hardware/firmware/README.md) |
-| `myrobot_localization` | MPU6050 driver, Madgwick filter, `robot_localization` EKF |
-| `myrobot_control` | `simple_navigator` (`/navigate_to_pose` action server), `waypoint_follower` (client), `twist_relay` |
-| `myrobot_utils` | Calibration and tuning tools, see [README](src/myrobot_utils/README.md) |
-| `myrobot_bringup` | `real_robot.launch.py`, controller config, maps, waypoint tracks |
-
-Other folders:
-- [`cad/robot_base/`](cad/robot_base/README.md): parametric FreeCAD model of the base. It generates the URDF meshes.
-- [`src/myrobot_hardware/firmware/`](src/myrobot_hardware/firmware/README.md): Arduino (`robot_control/`) and STM32F407 (`stm32f407_robot_control/`) firmware. PI and feedforward per wheel.
-
-## Getting started
+## Build & Run
 
 ```bash
-git clone -b feature/real/simple_nav https://github.com/AbdelbakiJeddi/ARE_Eurobot.git
-cd ARE_Eurobot
 source /opt/ros/jazzy/setup.bash
 rosdep install --from-paths src --ignore-src -y
 colcon build
 source install/setup.bash
 ```
 
-Flash the motor controller first (see [firmware README](src/myrobot_hardware/firmware/README.md)). The default serial port is `/dev/ttyUSB0`, set in `myrobot_description/urdf/robot/robot_ros2_control.xacro`.
+Flash the motor controller first (see [firmware README](src/myrobot_hardware/firmware/README.md)).
 
-## Run
-
-Full stack: hardware, localization, navigator and waypoint mission:
+Launch the 4 core nodes (no auto mission):
 ```bash
 ros2 launch myrobot_bringup real_robot.launch.py
 ```
 
-| Argument | Default | Effect |
-| --- | --- | --- |
-| `launch_navigation` | `true` | Start `simple_navigator` once controllers are active |
-| `launch_follower` | `true` | Start `waypoint_follower` once the navigator is up |
-| `use_sim_time` | `false` | Use the simulation clock |
-
-Hardware only (no navigation):
+Launch with a mission file:
 ```bash
-ros2 launch myrobot_bringup real_robot.launch.py launch_navigation:=false
+ros2 launch myrobot_bringup real_robot.launch.py launch_mission:=true mission_file:=/path/to/mission.yaml
 ```
 
-Navigation only (hardware already running):
+Send a single goal manually:
 ```bash
-ros2 launch myrobot_control control.launch.py
+ros2 action send_goal /navigate_to_pose myrobot_interfaces/action/NavigateToPose \
+  "{target_pose: {x: 1.0, y: 0.0, theta: 0.0}}"
 ```
 
-Waypoint tracks are in `myrobot_bringup/waypoints/` (`0_track.csv`, `8_track.csv`, `S_track.csv`, ...).
+Reset pose (e.g. boot pose or corner re-zero):
+```bash
+ros2 service call /localization/reset_pose myrobot_interfaces/srv/ResetPose \
+  "{x: 0.0, y: 0.0, yaw: 0.0}"
+```
 
-## Tuning
+## Unit Tests (No Robot / No ROS Required)
 
-Order: motor PID and feedforward, then kinematics, then navigation PID. Steps are in the [`myrobot_utils` README](src/myrobot_utils/README.md).
-For any gain change (PID, EKF, feedforward), record the old value, the new value and the reason in the commit message.
+All core logic (kinematics, serial parser, 2D EKF, speed profiler, navigation FSM, YAML mission loader) and STM32 firmware run offline. The navigation tests run the real logic on a simulated robot with motor lag and encoder quantisation:
 
-## Known issues / next steps
-- Calibrate left/right feedforward independently on the real robot.
-- EKF heading = wheel odometry + gyro only. A magnetometer or external pose would give absolute heading.
-- Full hardware-in-the-loop navigation test pending.
+```bash
+bash tools/run_tests.sh
+python3 tools/sim_nav.py            # navigator on the simulated robot, --lag to change motor lag
+```
+
+## Calibration & Tuning
+
+See [tools/README.md](tools/README.md):
+1. Motor PID/FF (`tools/tune_arduino_pid.py`)
+2. Wheel radius & track (`tools/calibrate_kinematics.py`) → `src/myrobot_bringup/config/robot.yaml`
+3. Navigator parameters (`tools/tune_navigation.py`) → `src/myrobot_control/config/navigator.yaml`
+
+The full ordered checklist of what to do on physical hardware lives in [HARDWARE_TASKS.md](HARDWARE_TASKS.md) — keep it open while working on the robot.
