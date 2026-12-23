@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Eurobot 2026 robot base -- parametric FreeCAD generator.
+Eurobot 2027 robot base -- parametric FreeCAD generator.
 
 Run headless (STEP/STL/FCStd, no colors):
     freecadcmd build_robot_base.py
@@ -41,48 +41,41 @@ PLATE_W = 314.0  # Y width
 PLATE_R = 20.0  # corner radius
 PLATE_T = 5.0
 
-# --- Ball caster: Pololu #955, 3/4" metal ball --------------------------------
-# Official model + drawing: pololu.com/product/955/resources (vendor/ folder)
-CASTER_STEP = os.path.join(HERE, "vendor", "pololu_955_ball_caster_3-4in_metal.step")
-CASTER_H = 20.945  # mounting face -> ground, no spacers (STEP bbox; drawing 20.9)
-CASTER_BODY_D = 22.9
-CASTER_BALL_D = 19.05
+# --- Ball caster: 1/2" (12.7 mm) ball, short body ----------------------------
+# VERIFY against the bought part: it must be <= the space under the plate
+CASTER_BODY_D = 18.0
+CASTER_BALL_D = 12.7
 CASTER_HOLE_PITCH = 15.5  # 0.61", 2x #2 / M2
 CASTER_HOLE_D = 2.4
 CASTER_X = 105.0  # front caster at +X, rear at -X (axle is centered)
 
-PLATE_Z0 = CASTER_H  # plate underside height = caster height
-PT = PLATE_Z0 + PLATE_T  # plate top height
-
-# --- Drive motor: JGB37-520 with Hall encoder ---------------------------------
-GB_D = 37.0  # gearbox diameter
-GB_L = 26.5  # VERIFY: 22 mm or 26.5 mm depending on ratio
-MOT_D = 34.5  # VERIFY: 520 can diameter (33-35 in listings)
-MOT_L = 30.5  # VERIFY
-ENC_CAP_L = 17.0  # VERIFY: Hall encoder disc + cap
+# --- Drive motor: JGB37-520, team STEP model (motor + its bracket) ------------
+# STEP frame: axis along X, shaft towards -X, flange underside on y=8, 2 solids
+MOTOR_STEP = os.path.join(HERE, "parts", "JGB37-520_motor_and_bracket.step")
 SHAFT_D = 6.0  # D-shaft
-SHAFT_FLAT = 5.5  # across flat
 SHAFT_L = 15.5
 SHAFT_OFFSET = 7.0  # output shaft offset from gearbox axis
-BOSS_D = 12.0  # VERIFY
-BOSS_L = 5.0  # VERIFY
-FACE_PCD = 31.0  # 6x M3 on 31 mm PCD
-FACE_HOLE_ANGLES = [0, 60, 120, 180, 240, 300]  # shaft sits at 270 (between holes)
+SHAFT_ABOVE_FLANGE = 19.945  # shaft axis above the bracket mounting face
+GB_D = 36.8  # gearbox diameter
+BRK_T = 3.45  # bracket plate thickness
+MOTOR_BODY = 60.65  # bracket outer face -> terminal tips (no encoder cap)
 
 # --- Drive wheel: 85 mm rubber wheel + 6 mm hex coupler -----------------------
 WHEEL_D = 85.0
 WHEEL_W = 38.0  # VERIFY: listings vary
 WHEEL_GAP = 3.0  # bracket outer face -> wheel inner face
 
-# --- Motor bracket (printed PETG/PA-CF or bent 3 mm alu) ----------------------
-BRK_T = 4.0
-BRK_W = 48.0  # X width (gussets clear 37 mm gearbox)
-BRK_BASE_L = 40.0  # flange length under motor
-BRK_GUSSET_T = 4.0
-
 # --- Electronics (placeholders, real outlines) --------------------------------
 STANDOFF_H = 6.0
 GY521 = dict(l=21.2, w=16.4, t=1.6)
+# l runs along Y, w along X; holes = (along_l, along_w) from the x0/y0 corner
+PI5 = dict(l=56.0, w=85.0, h=17.0, xy=(-120.0, -28.0),
+           holes=[(3.5, 3.5), (52.5, 3.5), (3.5, 81.5), (52.5, 81.5)])
+STM32 = dict(l=90.0, w=65.0, h=12.0, xy=(30.0, -45.0),  # VERIFY: F4DISCOVERY
+             holes=[(3.0, 3.0), (87.0, 3.0), (3.0, 62.0), (87.0, 62.0)])
+L298N = dict(l=43.0, w=43.0, h=30.0, xy=(30.0, 52.0),  # VERIFY hole inset
+             holes=[(1.5, 1.5), (41.5, 1.5), (1.5, 41.5), (41.5, 41.5)])
+BATT = dict(l=95.0, w=43.0, h=25.0, xy=(-118.0, 58.0))  # VERIFY battery size
 
 # --- Upper-deck standoffs (M4) ------------------------------------------------
 DECK_STANDOFF_H = 80.0
@@ -96,6 +89,8 @@ HALF_W = PLATE_W / 2.0
 HALF_L = PLATE_L / 2.0
 Z_AXLE = WHEEL_D / 2.0  # drive axle height
 Z_MOTOR = Z_AXLE + SHAFT_OFFSET  # gearbox axis above shaft -> motor clears plate
+PT = Z_AXLE - SHAFT_ABOVE_FLANGE  # bracket sits flat on the plate
+PLATE_Z0 = PT - PLATE_T
 
 RAIL = 6.0  # solid plate strip outside the wheel slots
 SLOT_CLEAR = 2.0  # wheel -> slot edge
@@ -104,7 +99,7 @@ WHEEL_Y1 = HALF_W - RAIL - SLOT_CLEAR  # drive wheel outer face
 WHEEL_Y0 = WHEEL_Y1 - WHEEL_W
 BRK_Y1 = WHEEL_Y0 - WHEEL_GAP  # bracket outer face
 FACE_Y = BRK_Y1 - BRK_T  # gearbox face
-MOTOR_Y_END = FACE_Y - GB_L - MOT_L - ENC_CAP_L
+MOTOR_Y_END = BRK_Y1 - MOTOR_BODY
 
 DRIVE_TRACK = 2.0 * (WHEEL_Y0 + WHEEL_Y1) / 2.0
 
@@ -165,51 +160,29 @@ def holes_z(pts, d, z0=-50.0, z1=500.0):
 # =============================================================================
 
 
-def motor_bracket():
-    zt = Z_MOTOR + GB_D / 2.0 + 5.0
-    hw = BRK_W / 2.0
-    face = rbox(-hw, hw, FACE_Y, BRK_Y1, PT, zt)
-    base = rbox(-hw, hw, BRK_Y1 - BRK_BASE_L, BRK_Y1, PT, PT + BRK_T)
-    tri = Part.Face(Part.makePolygon([
-        V(0, FACE_Y, PT + BRK_T),
-        V(0, BRK_Y1 - BRK_BASE_L + 2.0, PT + BRK_T),
-        V(0, FACE_Y, Z_MOTOR + 10.0),
-        V(0, FACE_Y, PT + BRK_T)]))
-    g1 = tri.extrude(V(BRK_GUSSET_T, 0, 0)).translated(V(hw - BRK_GUSSET_T, 0, 0))
-    g2 = tri.extrude(V(BRK_GUSSET_T, 0, 0)).translated(V(-hw, 0, 0))
-    b = fuse_all([face, base, g1, g2])
-    tools = [cyl_y(BOSS_D / 2.0 + 0.5, FACE_Y - 1, BRK_Y1 + 1, 0, Z_AXLE)]
-    for a in FACE_HOLE_ANGLES:
-        ar = math.radians(a)
-        tools.append(cyl_y(1.7, FACE_Y - 1, BRK_Y1 + 1,
-                           FACE_PCD / 2.0 * math.cos(ar),
-                           Z_MOTOR + FACE_PCD / 2.0 * math.sin(ar)))
-    tools += holes_z(bracket_base_holes(), 4.0, PT - 1, PT + BRK_T + 1)  # M3 heat inserts
-    return cut_all(b, tools)
-
-
 def bracket_base_holes():
-    return [(sx * 15.0, y) for sx in (-1, 1) for y in (BRK_Y1 - 34.0, BRK_Y1 - 10.0)]
+    return [(sx * 15.0, y) for sx in (-1, 1) for y in (BRK_Y1 - 11.35, BRK_Y1 - 35.35)]
+
+
+def jgb37_step():
+    """Team STEP placed on the left side: shaft towards +Y, flange underside on PT.
+    Returns (motor, bracket)."""
+    motor, brk = Part.read(MOTOR_STEP).Solids
+    off = V(0, BRK_Y1 - 64.35, Z_AXLE - 27.945)
+    placed = []
+    for s in (motor, brk):
+        s = s.copy()
+        s.transformShape(App.Matrix(0, 0, -1, 0, -1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1))
+        placed.append(s.translated(off))
+    return placed
 
 
 def jgb37_motor():
-    y = FACE_Y
-    gb = cyl_y(GB_D / 2.0, y - GB_L, y, 0, Z_MOTOR)
-    mot = cyl_y(MOT_D / 2.0, y - GB_L - MOT_L, y - GB_L, 0, Z_MOTOR)
-    enc = cyl_y(MOT_D / 2.0 - 1.0, MOTOR_Y_END, y - GB_L - MOT_L, 0, Z_MOTOR)
-    boss = cyl_y(BOSS_D / 2.0, y, y + BOSS_L, 0, Z_AXLE)
-    shaft = cyl_y(SHAFT_D / 2.0, y + BOSS_L, y + BOSS_L + SHAFT_L, 0, Z_AXLE)
-    flat = rbox(SHAFT_FLAT - SHAFT_D / 2.0, 5, y + BOSS_L + 1, y + BOSS_L + SHAFT_L + 1,
-                Z_AXLE - 5, Z_AXLE + 5)
-    shaft = shaft.cut(flat)
-    m = fuse_all([gb, mot, enc, boss, shaft])
-    tools = []
-    for a in FACE_HOLE_ANGLES:
-        ar = math.radians(a)
-        tools.append(cyl_y(1.25, y - 4.0, y + 0.01,
-                           FACE_PCD / 2.0 * math.cos(ar),
-                           Z_MOTOR + FACE_PCD / 2.0 * math.sin(ar)))
-    return cut_all(m, tools)
+    return jgb37_step()[0]
+
+
+def motor_bracket():
+    return jgb37_step()[1]
 
 
 def drive_wheel():
@@ -223,15 +196,14 @@ def drive_wheel():
 
 
 def ball_caster():
-    """Official Pololu #955 STEP (housing + ball as one solid).
-
-    STEP frame: mounting face at y=0, ball tip at y=+20.945, holes on X.
-    Rotate -90 deg about X (y -> -z), lift so the face meets the plate underside.
-    """
-    s = Part.read(CASTER_STEP)
-    s.rotate(V(0, 0, 0), V(1, 0, 0), -90)
-    s.translate(V(0, 0, PLATE_Z0))
-    return s
+    """Flange on the plate underside, socket cone, ball touching the floor."""
+    r = CASTER_BALL_D / 2.0
+    top = PLATE_Z0
+    flange = cyl_z(CASTER_BODY_D / 2.0, top - 3.0, top, 0, 0)
+    socket = Part.makeCone(CASTER_BODY_D / 2.0, 0.75 * r, top - 3.0 - 0.3 * r, V(0, 0, 0.3 * r))
+    c = fuse_all([flange, socket, Part.makeSphere(r, V(0, 0, r))])
+    return cut_all(c, holes_z([(-CASTER_HOLE_PITCH / 2.0, 0), (CASTER_HOLE_PITCH / 2.0, 0)],
+                              CASTER_HOLE_D, top - 4.0, top + 1.0))
 
 
 def board(x0, y0, l_y, w_x, h, holes_local, name):
@@ -285,16 +257,28 @@ def build():
     # --- casters ---
     cb = ball_caster()
     for sx, tag in ((1, "Front"), (-1, "Rear")):
-        add("Casters", "Caster_Pololu955_" + tag, cb.translated(V(sx * CASTER_X, 0, 0)), C_ENC)
+        add("Casters", "Caster_Ball_" + tag, cb.translated(V(sx * CASTER_X, 0, 0)), C_ENC)
         for hx in (-CASTER_HOLE_PITCH / 2, CASTER_HOLE_PITCH / 2):
             plate_holes.append((sx * CASTER_X + hx, 0, CASTER_HOLE_D))
 
     # --- sensors ---
     g = GY521
-    imu, imu_so, pts = board(22.0, -g['w'] / 2, g['w'], g['l'], 4.0, [(2.5, 2.5), (g['w'] - 2.5, 2.5)], "imu")
+    imu, imu_so, pts = board(98.0, -g['w'] / 2, g['w'], g['l'], 4.0, [(2.5, 2.5), (g['w'] - 2.5, 2.5)], "imu")
     add("Sensors", "IMU_MPU6050_GY521", imu, C_PCB)
     add("Sensors", "IMU_Standoffs", imu_so, C_STEEL)
     plate_holes += [(x, y, 3.4) for x, y in pts]
+
+    # --- electronics: Pi 5, STM32F407, L298N driver, battery strap slots ---
+    for name, b, color, grp in (("Raspberry_Pi_5", PI5, C_PCB, "Compute"),
+                                ("STM32F407", STM32, C_PCB, "Compute"),
+                                ("L298N_Driver", L298N, C_ENC, "Power")):
+        pcb, so, pts = board(b['xy'][0], b['xy'][1], b['l'], b['w'], b['h'], b['holes'], name)
+        add(grp, name, pcb, color)
+        add(grp, name + "_Standoffs", so, C_STEEL)
+        plate_holes += [(x, y, 3.4) for x, y in pts]
+    bx0, by0 = BATT['xy']
+    add("Power", "Battery_4S", rbox(bx0, bx0 + BATT['l'], by0, by0 + BATT['w'],
+                                    PT + STANDOFF_H, PT + STANDOFF_H + BATT['h']), C_BATT)
 
     # --- upper deck standoffs (ghost) ---
     sx, sy = DECK_STANDOFF_XY
@@ -312,6 +296,8 @@ def build():
         drive = rbox(-(WHEEL_D / 2 + 4), WHEEL_D / 2 + 4, min(y_in, y_out), max(y_in, y_out),
                      PLATE_Z0 - 1, PT + 1, 3.0)
         cuts.append(drive)
+    for sx in (bx0 + 12.0, bx0 + BATT['l'] - 12.0):  # velcro straps under the battery
+        cuts.append(rbox(sx - 2.0, sx + 2.0, by0 - 4.0, by0 + BATT['w'] + 4.0, PLATE_Z0 - 1, PT + 1))
     cuts += [cyl_z(dd / 2.0, PLATE_Z0 - 1, PT + 1, x, y) for x, y, dd in plate_holes]
     plate = cut_all(plate, cuts)
     parts.insert(0, ("Structure", "Base_Plate_5mm_Alu", plate, C_ALU, True, 0))
@@ -386,6 +372,7 @@ def checks():
     print(f"  plate                 {PLATE_L:.0f} x {PLATE_W:.0f} x {PLATE_T:.0f} mm, "
           f"underside {PLATE_Z0:.1f} mm above floor")
     print(f"  motor end gap (center){2 * MOTOR_Y_END:.1f} mm")
+    print(f"  space under plate    {PLATE_Z0:.2f} mm = caster height (match the bought caster)")
     print(f"  motor -> plate gap    {Z_MOTOR - GB_D / 2 - (PT + BRK_T):.1f} mm (over bracket flange)")
     print(f"  plate mass (alu)      {parts[0][2].Volume * 2.7e-6:.3f} kg")
     return per, zmax, n_bad
@@ -410,7 +397,7 @@ XACRO_OUT = os.path.join(DESC_PKG, "urdf", "robot", "robot_base_cad.xacro")
 MASS_FIXED = {
     "Motor_JGB37_520": 0.200,
     "Drive_Wheel_85": 0.075,
-    "Caster_Pololu955": 0.033,
+    "Caster_Ball": 0.020,
     "IMU_MPU6050_GY521": 0.005,
     "Deck_Standoffs_M4_80mm": 0.050,
 }
@@ -486,7 +473,7 @@ def export_urdf():
     # base_link frame = base_footprint lifted to axle height
     base_off = V(0, 0, -Z_AXLE)
     wheel_names = ("Drive_Wheel_85_L", "Drive_Wheel_85_R")
-    caster_names = ("Caster_Pololu955_Front", "Caster_Pololu955_Rear")
+    caster_names = ("Caster_Ball_Front", "Caster_Ball_Rear")
     base_items = [(part_mass(nm, s), s) for _, nm, s, *_ in parts
                   if nm not in wheel_names + caster_names]
     write_mesh(Part.makeCompound([s for _, s in base_items]),
@@ -501,9 +488,9 @@ def export_urdf():
     Mw, cw, Iw = mass_props([(part_mass("Drive_Wheel_85", wl), wl)])
 
     rb = CASTER_BALL_D / 2.0
-    cf = by_name["Caster_Pololu955_Front"]
+    cf = by_name["Caster_Ball_Front"]
     write_mesh(cf, os.path.join(MESH_DIR, "caster.stl"), V(-CASTER_X, 0, -rb))
-    Mc, cc, Ic = mass_props([(part_mass("Caster_Pololu955", cf), cf)])
+    Mc, cc, Ic = mass_props([(part_mass("Caster_Ball", cf), cf)])
 
     imu = by_name["IMU_MPU6050_GY521"].BoundBox
     imu_xyz = V(imu.Center.x, imu.Center.y, imu.ZMin + 0.8 - Z_AXLE)

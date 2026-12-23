@@ -20,13 +20,13 @@
       <material name="chassis_grey"/>
     </visual>
     <collision>
-      <origin xyz="0.00000 0.00000 0.02094" rpy="0 0 0"/>
+      <origin xyz="0.00000 0.00000 0.01756" rpy="0 0 0"/>
       <geometry><box size="0.25000 0.31400 0.08500"/></geometry>
     </collision>
     <inertial>
-      <origin xyz="0.00011 0.00000 -0.00994" rpy="0 0 0"/>
-      <mass value="1.4333"/>
-      <inertia ixx="1.0551e-02" ixy="-3.6948e-19" ixz="-2.1615e-07" iyy="6.3609e-03" iyz="5.6843e-20" izz="1.6283e-02"/>
+      <origin xyz="-0.00324 0.00653 -0.01097" rpy="0 0 0"/>
+      <mass value="1.6976"/>
+      <inertia ixx="1.1869e-02" ixy="3.3071e-04" ixz="6.4038e-05" iyy="7.8935e-03" iyz="-1.2278e-04" izz="1.8979e-02"/>
     </inertial>
   </link>
 
@@ -88,19 +88,19 @@
       <material name="caster_black"/>
     </visual>
     <collision>
-      <geometry><sphere radius="0.00953"/></geometry>
+      <geometry><sphere radius="0.00635"/></geometry>
     </collision>
     <inertial>
-      <origin xyz="0.00000 0.00000 0.00247" rpy="0 0 0"/>
-      <mass value="0.0330"/>
-      <inertia ixx="1.9108e-06" ixy="5.2140e-13" ixz="1.6020e-13" iyy="1.7574e-06" iyz="-3.4364e-12" izz="1.9863e-06"/>
+      <origin xyz="0.00000 0.00000 0.00292" rpy="0 0 0"/>
+      <mass value="0.0200"/>
+      <inertia ixx="8.3547e-07" ixy="3.8294e-23" ixz="-1.5066e-22" iyy="8.2358e-07" iyz="7.3809e-24" izz="6.0386e-07"/>
     </inertial>
   </link>
 
   <joint name="front_caster_wheel_joint" type="fixed">
     <parent link="base_link"/>
     <child link="front_caster_wheel_link"/>
-    <origin xyz="0.10500 0 -0.03298" rpy="0 0 0"/>
+    <origin xyz="0.10500 0 -0.03615" rpy="0 0 0"/>
   </joint>
 
   <link name="rear_caster_wheel_link">
@@ -109,19 +109,19 @@
       <material name="caster_black"/>
     </visual>
     <collision>
-      <geometry><sphere radius="0.00953"/></geometry>
+      <geometry><sphere radius="0.00635"/></geometry>
     </collision>
     <inertial>
-      <origin xyz="0.00000 0.00000 0.00247" rpy="0 0 0"/>
-      <mass value="0.0330"/>
-      <inertia ixx="1.9108e-06" ixy="5.2140e-13" ixz="1.6020e-13" iyy="1.7574e-06" iyz="-3.4364e-12" izz="1.9863e-06"/>
+      <origin xyz="0.00000 0.00000 0.00292" rpy="0 0 0"/>
+      <mass value="0.0200"/>
+      <inertia ixx="8.3547e-07" ixy="3.8294e-23" ixz="-1.5066e-22" iyy="8.2358e-07" iyz="7.3809e-24" izz="6.0386e-07"/>
     </inertial>
   </link>
 
   <joint name="rear_caster_wheel_joint" type="fixed">
     <parent link="base_link"/>
     <child link="rear_caster_wheel_link"/>
-    <origin xyz="-0.10500 0 -0.03298" rpy="0 0 0"/>
+    <origin xyz="-0.10500 0 -0.03615" rpy="0 0 0"/>
   </joint>
 
   <link name="imu_link"/>
@@ -129,7 +129,7 @@
   <joint name="imu_joint" type="fixed">
     <parent link="base_link"/>
     <child link="imu_link"/>
-    <origin xyz="0.03260 0.00000 -0.00976" rpy="0 0 0"/>
+    <origin xyz="0.10860 0.00000 -0.01315" rpy="0 0 0"/>
   </joint>
 
 </robot>
