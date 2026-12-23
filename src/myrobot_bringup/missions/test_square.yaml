@@ -1,0 +1,11 @@
+mission: test_square
+points:
+  corner_1: {x: 0.5, y: 0.0}
+  corner_2: {x: 0.5, y: 0.5}
+  corner_3: {x: 0.0, y: 0.5}
+  home:     {x: 0.0, y: 0.0}
+steps:
+  - {goto: corner_1, yaw: 0.0,     hold: 1.0}
+  - {goto: corner_2, yaw: 1.5708,  hold: 1.0}
+  - {goto: corner_3, yaw: 3.14159, hold: 1.0}
+  - {goto: home,     yaw: 0.0,     hold: 0.0}

@@ -7,57 +7,67 @@ from launch_ros.substitutions import FindPackageShare
 
 
 def generate_launch_description():
-    use_sim_time = LaunchConfiguration('use_sim_time')
+    use_sim_time = LaunchConfiguration("use_sim_time")
     use_sim_time_arg = DeclareLaunchArgument(
-        'use_sim_time',
-        default_value='false',
-        description='Use simulation clock.',
+        "use_sim_time",
+        default_value="false",
+        description="Use simulation clock.",
     )
 
-    config_file = LaunchConfiguration('config_file')
-    config_file_arg = DeclareLaunchArgument(
-        'config_file',
+    navigator_config = LaunchConfiguration("navigator_config")
+    navigator_config_arg = DeclareLaunchArgument(
+        "navigator_config",
         default_value=PathJoinSubstitution([
-            FindPackageShare('myrobot_control'),
-            'config', 'simple_navigator.yaml',
+            FindPackageShare("myrobot_control"),
+            "config",
+            "navigator.yaml",
         ]),
-        description='Path to simple_navigator & waypoint_follower parameters YAML.',
+        description="Path to navigator_node parameter YAML.",
     )
 
-    launch_follower = LaunchConfiguration('launch_follower')
-    launch_follower_arg = DeclareLaunchArgument(
-        'launch_follower',
-        default_value='true',
-        description='Whether to automatically launch the waypoint follower client.',
+    launch_mission = LaunchConfiguration("launch_mission")
+    launch_mission_arg = DeclareLaunchArgument(
+        "launch_mission",
+        default_value="false",
+        description="Also launch mission_runner_node.",
+    )
+
+    mission_file = LaunchConfiguration("mission_file")
+    mission_file_arg = DeclareLaunchArgument(
+        "mission_file",
+        default_value="",
+        description="Path to mission YAML file for mission_runner_node.",
     )
 
     navigator_node = Node(
-        package='myrobot_control',
-        executable='simple_navigator.py',
-        name='simple_navigator',
-        output='screen',
+        package="myrobot_control",
+        executable="navigator_node.py",
+        name="navigator_node",
+        output="screen",
         parameters=[
-            {'use_sim_time': use_sim_time},
-            config_file,
+            {"use_sim_time": use_sim_time},
+            navigator_config,
         ],
     )
 
-    waypoint_follower_node = Node(
-        package='myrobot_control',
-        executable='waypoint_follower.py',
-        name='waypoint_follower',
-        output='screen',
+    mission_runner_node = Node(
+        package="myrobot_control",
+        executable="mission_runner_node.py",
+        name="mission_runner_node",
+        output="screen",
         parameters=[
-            {'use_sim_time': use_sim_time},
-            config_file,
+            {"use_sim_time": use_sim_time},
+            {"mission_file": mission_file},
+            {"auto_start": True},
         ],
-        condition=IfCondition(launch_follower),
+        condition=IfCondition(launch_mission),
     )
 
     return LaunchDescription([
         use_sim_time_arg,
-        config_file_arg,
-        launch_follower_arg,
+        navigator_config_arg,
+        launch_mission_arg,
+        mission_file_arg,
         navigator_node,
-        waypoint_follower_node,
+        mission_runner_node,
     ])

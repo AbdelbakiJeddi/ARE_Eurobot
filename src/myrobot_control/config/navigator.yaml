@@ -1,0 +1,27 @@
+navigator_node:
+  ros__parameters:
+    rate_hz: 20.0
+    v_max: 0.3
+    a_max: 0.2
+    w_max: 3.0
+    pos_tol: 0.02
+    align_tol: 0.02
+    lin_thresh: 0.03
+    ang_vel_thresh: 0.05
+    kp_turn: 3.0
+    min_w_turn: 0.10
+    kp_drive: 3.0
+    kd_drive: 0.1
+    realign_threshold: 0.35
+    reverse_angle: 1.75
+    settle_debounce: 3
+    settle_timeout: 1.5
+    creep_speed: 0.05
+    creep_timeout: 3.0
+    creep_tol: 0.01
+    max_creeps: 2
+    odom_timeout: 0.5
+    max_state_time: 10.0
+    progress_timeout: 10.0
+    progress_epsilon: 0.01
+    speed_filter: 0.4

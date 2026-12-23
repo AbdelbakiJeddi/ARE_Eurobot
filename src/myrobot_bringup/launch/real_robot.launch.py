@@ -1,36 +1,13 @@
 from launch import LaunchDescription
-from launch.actions import (
-    DeclareLaunchArgument,
-    IncludeLaunchDescription,
-    RegisterEventHandler,
-)
+from launch.actions import DeclareLaunchArgument
 from launch.conditions import IfCondition
-from launch.event_handlers import OnProcessExit
-from launch.substitutions import (
-    Command,
-    LaunchConfiguration,
-    PathJoinSubstitution,
-)
+from launch.substitutions import Command, LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.substitutions import FindPackageShare
 
 
 def generate_launch_description():
-    """
-    Robust real-robot bringup entrypoint.
-
-    Lifecycle Sequencing:
-      1. robot_state_publisher + controller_manager + localization start up.
-      2. joint_state_broadcaster is spawned.
-      3. On joint_state_broadcaster exit -> wheel_controller (myrobot_controller) is spawned.
-      4. On wheel_controller exit -> navigation stack (simple_navigator + waypoint_follower)
-         starts if launch_navigation:=true.
-      5. Inside simple_navigator -> safely gates in-process until /odometry/filtered is valid.
-      6. Inside waypoint_follower -> safely waits for /navigate_to_pose action server.
-
-    No magic timers. No shell-spawned CLI processes. No conflicting command relays.
-    """
     use_sim_time = LaunchConfiguration("use_sim_time")
     use_sim_time_arg = DeclareLaunchArgument(
         "use_sim_time",
@@ -38,35 +15,51 @@ def generate_launch_description():
         description="Use simulation clock.",
     )
 
+    params_file = LaunchConfiguration("params_file")
+    params_file_arg = DeclareLaunchArgument(
+        "params_file",
+        default_value=PathJoinSubstitution([
+            FindPackageShare("myrobot_bringup"),
+            "config",
+            "robot.yaml",
+        ]),
+        description="YAML parameters for base, IMU, localization and mission nodes.",
+    )
+
     launch_navigation = LaunchConfiguration("launch_navigation")
-    use_nav_arg = DeclareLaunchArgument(
+    launch_navigation_arg = DeclareLaunchArgument(
         "launch_navigation",
         default_value="true",
-        description="Set to 'true' to launch navigation once controllers are active.",
+        description="Launch navigator_node.",
     )
 
-    launch_follower = LaunchConfiguration("launch_follower")
-    use_follower_arg = DeclareLaunchArgument(
-        "launch_follower",
-        default_value="true",
-        description="Set to 'true' to start waypoint mission follower once navigator is active.",
+    launch_mission = LaunchConfiguration("launch_mission")
+    launch_mission_arg = DeclareLaunchArgument(
+        "launch_mission",
+        default_value="false",
+        description="Launch mission_runner_node.",
     )
 
-    robot_description = ParameterValue(
-        Command([
-            "xacro ",
-            PathJoinSubstitution([
-                FindPackageShare("myrobot_description"),
-                "urdf", "robot", "my_robot.urdf.xacro",
-            ]),
+    mission_file = LaunchConfiguration("mission_file")
+    mission_file_arg = DeclareLaunchArgument(
+        "mission_file",
+        default_value=PathJoinSubstitution([
+            FindPackageShare("myrobot_bringup"),
+            "missions",
+            "test_square.yaml",
         ]),
-        value_type=str,
+        description="Mission YAML file passed to mission_runner_node.",
     )
 
-    controllers_yaml = PathJoinSubstitution([
-        FindPackageShare("myrobot_bringup"),
-        "config", "controllers.yaml",
+    urdf_path = PathJoinSubstitution([
+        FindPackageShare("myrobot_description"),
+        "urdf",
+        "robot",
+        "my_robot.urdf.xacro",
     ])
+    robot_description = ParameterValue(
+        Command(["xacro ", urdf_path]), value_type=str
+    )
 
     robot_state_publisher = Node(
         package="robot_state_publisher",
@@ -78,87 +71,69 @@ def generate_launch_description():
         output="screen",
     )
 
-    controller_manager = Node(
-        package="controller_manager",
-        executable="ros2_control_node",
-        parameters=[
-            {"robot_description": robot_description},
-            controllers_yaml,
-            {"use_sim_time": use_sim_time},
-        ],
+    base_node = Node(
+        package="myrobot_hardware",
+        executable="base_node.py",
+        name="base_node",
+        parameters=[params_file, {"use_sim_time": use_sim_time}],
         output="screen",
     )
 
-    # ── Sequenced Spawners ───────────────────────────────────────────────
-    # 1. Spawn joint_state_broadcaster first
-    joint_state_broadcaster_spawner = Node(
-        package="controller_manager",
-        executable="spawner",
-        arguments=[
-            "joint_state_broadcaster",
-            "--controller-manager", "/controller_manager",
-            "--controller-manager-timeout", "30",
-        ],
+    imu_node = Node(
+        package="myrobot_localization",
+        executable="imu_node.py",
+        name="imu_node",
+        parameters=[params_file, {"use_sim_time": use_sim_time}],
         output="screen",
     )
 
-    # 2. Spawn wheel_controller only after joint_state_broadcaster succeeds
-    wheel_controller_spawner = Node(
-        package="controller_manager",
-        executable="spawner",
-        arguments=[
-            "myrobot_controller",
-            "--controller-manager", "/controller_manager",
-            "--controller-manager-timeout", "30",
-        ],
+    localization_node = Node(
+        package="myrobot_localization",
+        executable="localization_node.py",
+        name="localization_node",
+        parameters=[params_file, {"use_sim_time": use_sim_time}],
         output="screen",
     )
 
-    start_wheel_controller_after_jsb = RegisterEventHandler(
-        OnProcessExit(
-            target_action=joint_state_broadcaster_spawner,
-            on_exit=[wheel_controller_spawner],
-        )
-    )
+    navigator_params = PathJoinSubstitution([
+        FindPackageShare("myrobot_control"),
+        "config",
+        "navigator.yaml",
+    ])
 
-    # ── Localization ─────────────────────────────────────────────────────
-    localization = IncludeLaunchDescription(
-        PathJoinSubstitution([
-            FindPackageShare("myrobot_localization"),
-            "launch", "localization.launch.py",
-        ]),
-        launch_arguments={"use_sim_time": use_sim_time}.items(),
-    )
-
-    # ── Navigation Stack ─────────────────────────────────────────────────
-    navigation = IncludeLaunchDescription(
-        PathJoinSubstitution([
-            FindPackageShare("myrobot_control"),
-            "launch", "control.launch.py",
-        ]),
-        launch_arguments={
-            "use_sim_time": use_sim_time,
-            "launch_follower": launch_follower,
-        }.items(),
+    navigator_node = Node(
+        package="myrobot_control",
+        executable="navigator_node.py",
+        name="navigator_node",
+        parameters=[navigator_params, {"use_sim_time": use_sim_time}],
         condition=IfCondition(launch_navigation),
+        output="screen",
     )
 
-    # Start navigation only after wheel_controller is active and publishing odom
-    start_navigation_after_wheel_controller = RegisterEventHandler(
-        OnProcessExit(
-            target_action=wheel_controller_spawner,
-            on_exit=[navigation],
-        )
+    mission_runner_node = Node(
+        package="myrobot_control",
+        executable="mission_runner_node.py",
+        name="mission_runner_node",
+        parameters=[
+            params_file,
+            {"use_sim_time": use_sim_time},
+            {"mission_file": mission_file},
+            {"auto_start": True},
+        ],
+        condition=IfCondition(launch_mission),
+        output="screen",
     )
 
     return LaunchDescription([
         use_sim_time_arg,
-        use_nav_arg,
-        use_follower_arg,
+        params_file_arg,
+        launch_navigation_arg,
+        launch_mission_arg,
+        mission_file_arg,
         robot_state_publisher,
-        controller_manager,
-        joint_state_broadcaster_spawner,
-        start_wheel_controller_after_jsb,
-        localization,
-        start_navigation_after_wheel_controller,
+        base_node,
+        imu_node,
+        localization_node,
+        navigator_node,
+        mission_runner_node,
     ])
