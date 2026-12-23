@@ -8,7 +8,7 @@ endif()
 find_package(ament_cmake REQUIRED)
 
 install(
-  DIRECTORY launch rviz config missions
+  DIRECTORY launch config missions
   DESTINATION share/${PROJECT_NAME}
 )
 
