@@ -47,7 +47,7 @@
  * the next move. 1 = fixed behaviour, 0 = exact .ino behaviour. */
 #define PID_RESET_ON_STOP 1
 
-/* Command limits (rad/s): same as the URDF ros2_control velocity limits. */
+/* Command limits (rad/s): same as max_wheel_vel in src/myrobot_bringup/config/robot.yaml. */
 #define MAX_TARGET_VEL 20.0f
 
 /* ---------------- Output ---------------- */

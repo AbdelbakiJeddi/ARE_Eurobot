@@ -10,11 +10,7 @@
 - [x] Single bringup entrypoint (`real_robot.launch.py`) and single config (`config/robot.yaml`).
 
 ## 2. On-Robot Calibration & Verification (Next)
-- [ ] Flash and verify STM32F407 (or Arduino) motor controller with `base_node`.
-- [ ] Run `tools/calibrate_kinematics.py` (straight 1.5–2 m + 5× spin) and update `wheel_radius` / `wheel_separation` in `config/robot.yaml`.
-- [ ] Verify gyro fusion: spin 90°/180°/360° and compare `/odom` vs floor marks.
-- [ ] Run `test_square.yaml` 4-point mission on the floor (`launch_mission:=true`).
-- [ ] Raise `v_max` / `a_max` once odometry is verified (100 s match needs faster cruise than 0.3 m/s).
+Every step is listed in [HARDWARE_TASKS.md](HARDWARE_TASKS.md), with room to log results. Nothing has been run on the robot yet.
 
 ## 3. Absolute Localization (ArUco Anchors)
 - [ ] Add camera driver node (`v4l2_camera` / `usb_cam`) + checkerboard calibration.

@@ -1,29 +1,31 @@
 # Firmware — motor control & tuning
 
+Two firmwares with the same serial protocol, so `base_node` (`src/myrobot_hardware`) works with either one.
+
 ## Files
-- `stm32f407_robot_control/` — same logic ported to STM32F407VG (CMake + HAL). Same serial protocol, see its README.
-- `robot_control/robot_control.ino` — main firmware flashed to the Arduino. Talks to the
-  ROS 2 `myrobot_hardware` ros2_control plugin over serial (`r<sign><vel>,l<sign><vel>,`).
-  Per-wheel PI velocity control with feedforward: `pwm = PI_output + max(0,kS) + kV*|cmd_vel|`.
-- `feedforward/calibrate.ino` — raises the robot off the ground, sweeps PWM 30→255 on **both**
-  motors, prints `pwm,r_vel,l_vel` CSV. Use to (re)measure feedforward gains.
-- `feedforward/analyze_ff.py` — fits `kS`/`kV` per wheel from the CSV above.
-- `feedforward/tune_pid.ino` — step-response logger for tuning Kp/Ki.
-- `feedforward/plot_step.py` — plots the step response; checks left/right track together.
-- `feedforward/r-ff.txt`, `l-ff.txt` — previous no-load sweep data (reference).
+- `robot_control/robot_control.ino` — main firmware, flashed to the Arduino Uno. Per-wheel PI velocity
+  loop with feedforward, at 50 Hz: `pwm = PI_output + kS*sign(v) + kV*v`.
+- `pid_tune/pid_tune.ino` — same loop, but the gains (`Kp`, `Ki`, `Kd`, `kS`, `kV` per wheel) can be
+  changed over serial while it runs. Driven by `tools/tune_arduino_pid.py`.
+- `stm32f407_robot_control/` — the same firmware ported to the STM32F407VG (CMake + HAL), with a few
+  safety fixes on top. See its [README](stm32f407_robot_control/README.md).
+
+## Serial protocol (115200 baud)
+| Direction | Line |
+|---|---|
+| Host → MCU | `L:<rad/s>,R:<rad/s>\n` |
+| MCU → host, every 20 ms | `L:<ticks>,<rad/s>,R:<ticks>,<rad/s>\n` |
+
+No command for 500 ms and the MCU stops the motors.
 
 ## Tuning workflow (do this on real hardware)
-1. **Raise the robot** so wheels spin freely.
-2. Flash `calibrate.ino`, open Serial Monitor @115200, copy the `pwm,r_vel,l_vel` lines to
-   `sweep.csv`.
-3. `python3 analyze_ff.py sweep.csv` → paste the printed `kS_*`/`kV_*` into `robot_control.ino`.
-4. Flash `robot_control.ino`. Drive straight; if it still veers, the remaining error is
-   tracking — tune Kp/Ki:
-   - Flash `tune_pid.ino`, capture the `t,r_vel,l_vel,...` lines to `step.csv`.
-   - `python3 plot_step.py step.csv`. Left and right velocity traces must overlap.
-   - If overshoot/oscillation: lower Kp. If slow to reach target / steady offset: raise Ki.
-   - Keep Kp_r==Kp_l and Ki_r==Ki_l; rely on feedforward for the per-wheel difference.
-5. (Optional) Repeat step 1–3 **on the floor** (loaded) for final gains.
+1. **Raise the robot** so the wheels spin freely, and stop the ROS stack so the serial port is free.
+2. Flash `pid_tune.ino`, then run `python3 tools/tune_arduino_pid.py /dev/ttyUSB0` from the repo root.
+3. Run a step test, edit the gains until both wheels reach the target together without overshoot or
+   steady error, then export them (menu entry 5).
+4. Paste the gains into `robot_control.ino` or `stm32f407_robot_control/Core/Inc/config.h`, flash the
+   main firmware and drive straight on the floor.
+5. (Optional) Repeat on the floor (loaded) for the final gains.
 
 ## Why both wheels need their own gains
 The motors/gears/wheels are not identical. A single shared `kS`/`kV` forces the PI loop to

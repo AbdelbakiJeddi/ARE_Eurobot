@@ -1,7 +1,7 @@
 # STM32F407VG robot control firmware
 
 Port of `../robot_control/robot_control.ino` (Arduino) to STM32F407VG (STM32F4DISCOVERY).
-Same logic, same gains, same serial protocol: the `myrobot_hardware` ros2_control plugin works unchanged.
+Same logic, same gains, same serial protocol: the `myrobot_hardware` `base_node` works unchanged.
 The Arduino firmware stays in `../robot_control/` and still works.
 
 ## What is ported (1:1)
@@ -19,7 +19,7 @@ Gains: `Core/Inc/config.h`.
 | PI integrator held at 0 while a wheel's target is 0; restart computes at once | stale integral made the robot lurch/curve on the next move | `PID_RESET_ON_STOP` (0 = .ino) |
 | PID limits shrink so PID + feedforward ≤ 255 | integral wound up behind a saturated output | — |
 | Strict `L:<num>,R:<num>` parser, no `atof` | NaN/inf bricked the PID, truncated lines commanded 0 and fed the watchdog, `atof` pulled in `malloc` | — |
-| Over-long line dropped whole; targets clamped to ±20 rad/s (URDF limit) | merged/garbled lines | `MAX_TARGET_VEL` |
+| Over-long line dropped whole; targets clamped to ±20 rad/s (same as `max_wheel_vel` in `robot.yaml`) | merged/garbled lines | `MAX_TARGET_VEL` |
 | Fault handlers drive EN/IN pins low; IWDG resets after 100 ms stall | PWM is hardware: a CPU lock-up kept the motors driving | `BOARD_IWDG_TIMEOUT_MS` |
 | Serial TX never blocks, drops a line if the buffer is full | control loop must not stall | — |
 

@@ -1,8 +1,8 @@
 /*
  * STM32F407VG port of firmware/robot_control/robot_control.ino.
  *
- * Same serial protocol as the Arduino, so the myrobot_hardware ros2_control
- * plugin works unchanged:
+ * Same serial protocol as the Arduino, so the myrobot_hardware base_node
+ * works unchanged:
  *   host -> MCU  "L:<rad/s>,R:<rad/s>\n"
  *   MCU -> host  "L:<ticks>,<rad/s>,R:<ticks>,<rad/s>\n"  every 20 ms
  */
