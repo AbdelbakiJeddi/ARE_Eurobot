@@ -1,0 +1,12 @@
+camera:
+  v4l2_camera:
+    ros__parameters:
+      # USB (UVC) camera via V4L2. If the camera rejects YUYV or 640x480,
+      # check `v4l2-ctl --list-formats-ext` and edit pixel_format/image_size.
+      video_device: "/dev/video0"
+      pixel_format: "YUYV"
+      output_encoding: "rgb8"
+      image_size: [640, 480]
+      camera_info_url: ""
+      # Frames follow the image convention (z forward, x right, y down).
+      camera_frame_id: "camera_optical_frame"

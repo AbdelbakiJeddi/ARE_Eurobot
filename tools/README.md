@@ -8,6 +8,7 @@ Standalone scripts kept outside the ROS 2 runtime packages. Run them directly wi
 2. **Wheel Kinematics** — `calibrate_kinematics.py` (`wheel_radius`, `wheel_separation` in `config/robot.yaml`)
 3. **Navigator PID & Profiler** — `tune_navigation.py` (`/navigator_node` parameters)
 4. **Pose Check** — `odom_logger.py` (inspect `/odom` vs `/wheel/odom`)
+5. **Camera Intrinsics** — `calibrate_camera.py` (`camera_calibration.yaml` in `src/myrobot_vision/config/`)
 
 ## 1. Motor PID (`tune_arduino_pid.py`)
 
@@ -59,3 +60,30 @@ Prints time, result and final error per scenario. Use it after any change to `fs
 python3 tools/odom_logger.py                          # fused /odom
 python3 tools/odom_logger.py --topic /wheel/odom      # raw wheel odom
 ```
+
+## 5. Camera Intrinsics (`calibrate_camera.py`)
+
+Requires a USB (UVC) camera and OpenCV (`sudo apt install python3-opencv`; rosdep also pulls it via `myrobot_vision`).
+
+Default board: **9x6 inner corners** (10x7 squares, 25 mm each). Print one, mount it flat, and measure the square size. For a different board pass `--cols`, `--rows`, `--square-size` (metres).
+
+Headless on the Pi (works over SSH):
+
+```bash
+python3 tools/calibrate_camera.py --device /dev/video0 --auto --no-display
+```
+
+Show the whole board to the camera; it captures 20 views at 1 s intervals. Move and tilt the board between captures so it fills the frame at several distances, angles and corners (especially near the image edges). Ctrl+C aborts.
+
+With a monitor, omit `--auto --no-display`: a preview opens, SPACE captures a detected board, `c` calibrates, `q`/ESC quits. Add `--save-images DIR` to keep the captured frames, and use `--images DIR` later to re-calibrate from a directory without the camera.
+
+The script runs OpenCV `calibrateCamera` and writes camera_info_manager YAML (`K`, plumb_bob `D`, `R`, `P`, RMS) to `src/myrobot_vision/config/camera_calibration.yaml`. Re-run if RMS > 1 px with sharper frames and more views. Rebuild so the YAML is installed, then launch:
+
+```bash
+colcon build --packages-select myrobot_vision
+ros2 launch myrobot_vision camera.launch.py video_device:=/dev/video0
+```
+
+Topics: `/camera/image_raw` (`rgb8`) and `/camera/camera_info`, both in `camera_optical_frame`. They also start with the full stack via `ros2 launch myrobot_bringup real_robot.launch.py launch_camera:=true`. If the camera rejects `YUYV` or `640x480`, check `v4l2-ctl --list-formats-ext` and edit `pixel_format` / `image_size` in `src/myrobot_vision/config/camera.yaml` (rebuild, and re-calibrate if the resolution changes).
+
+Camera frames `camera_link` / `camera_optical_frame` are defined in `src/myrobot_description/urdf/robot/camera.xacro`. Its mount xyz/pitch are placeholders until the camera bracket is built and measured.

@@ -13,7 +13,10 @@
 Every step is listed in [HARDWARE_TASKS.md](HARDWARE_TASKS.md), with room to log results. Nothing has been run on the robot yet.
 
 ## 3. Absolute Localization (ArUco Anchors)
-- [ ] Add camera driver node (`v4l2_camera` / `usb_cam`) + checkerboard calibration.
+- [x] Add USB (UVC) camera launch (`myrobot_vision` via `v4l2_camera`), `camera.xacro` frames, `/camera/image_raw` + `/camera/camera_info`.
+- [x] Add checkerboard intrinsic calibration tool (`tools/calibrate_camera.py`) writing camera_info_manager YAML.
+- [ ] Run intrinsic calibration on the real camera and install `camera_calibration.yaml` (see [HARDWARE_TASKS.md](HARDWARE_TASKS.md) §5).
+- [ ] Measure camera mount pose and replace the placeholder extrinsics in `src/myrobot_description/urdf/robot/camera.xacro`.
 - [ ] Add `aruco_anchor_node` publishing `PoseWithCovarianceStamped` to `/pose_anchor` (already wired into `localization_node` with Mahalanobis gating).
 
 ## 4. Eurobot 2027 Game Tasks

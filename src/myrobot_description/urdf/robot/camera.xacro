@@ -1,0 +1,35 @@
+<?xml version="1.0"?>
+<!--
+  USB camera frames.
+
+  camera_link is the physical mount frame: x forward, y left, z up.
+  camera_optical_frame follows the image convention: z forward, x right, y down.
+
+  The mount pose below is a PLACEHOLDER until the camera mount is built and
+  measured on the robot. Positive camera_pitch tilts the view down.
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:property name="camera_x" value="0.155"/>
+  <xacro:property name="camera_y" value="0.0"/>
+  <xacro:property name="camera_z" value="0.255"/>
+  <xacro:property name="camera_pitch" value="0.0"/>
+
+  <link name="camera_link"/>
+
+  <joint name="camera_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="camera_link"/>
+    <origin xyz="${camera_x} ${camera_y} ${camera_z}"
+            rpy="0 ${camera_pitch} 0"/>
+  </joint>
+
+  <link name="camera_optical_frame"/>
+
+  <joint name="camera_optical_joint" type="fixed">
+    <parent link="camera_link"/>
+    <child link="camera_optical_frame"/>
+    <origin xyz="0 0 0" rpy="${-pi/2} 0 ${-pi/2}"/>
+  </joint>
+
+</robot>

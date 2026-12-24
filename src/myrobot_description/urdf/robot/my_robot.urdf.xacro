@@ -4,4 +4,7 @@
   <!-- CAD-generated robot base (see cad/robot_base/build_robot_base.py) -->
   <xacro:include filename="robot_base_cad.xacro" />
 
+  <!-- USB camera frames (mount pose is a placeholder until measured) -->
+  <xacro:include filename="camera.xacro" />
+
 </robot>

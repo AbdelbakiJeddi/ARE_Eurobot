@@ -4,7 +4,7 @@ Minimal, self-contained ROS 2 navigation stack for our Eurobot 2027 robot. No `r
 
 - **Platform:** Raspberry Pi 5, Ubuntu 24.04, ROS 2 Jazzy
 - **Motor controller:** Arduino Uno or STM32F407VG (same serial protocol)
-- **Sensors:** 2x JGB37-520 Hall encoders, MPU6050 IMU
+- **Sensors:** 2x JGB37-520 Hall encoders, MPU6050 IMU, USB (UVC) camera (intrinsics pending calibration)
 
 ## Runtime Nodes
 
@@ -29,7 +29,8 @@ Minimal, self-contained ROS 2 navigation stack for our Eurobot 2027 robot. No `r
 
 Other packages:
 - `myrobot_interfaces` — `NavigateToPose.action`, `ResetPose.srv`
-- `myrobot_description` — CAD-generated URDF (`robot_base_cad.xacro`), STL meshes, RViz
+- `myrobot_vision` — USB camera launch (`/camera/image_raw`, `/camera/camera_info`) and calibration config; ArUco nodes later
+- `myrobot_description` — CAD-generated URDF (`robot_base_cad.xacro`), camera frames (`camera.xacro`), STL meshes, RViz
 - `myrobot_bringup` — single launch file (`real_robot.launch.py`), node config (`config/robot.yaml`), YAML missions
 - `cad/robot_base/` — parametric FreeCAD model that generates the URDF meshes
 - `tools/` — standalone calibration and tuning scripts
@@ -67,6 +68,12 @@ ros2 service call /localization/reset_pose myrobot_interfaces/srv/ResetPose \
   "{x: 0.0, y: 0.0, yaw: 0.0}"
 ```
 
+USB camera only (after calibrating, see [tools/README.md](tools/README.md)):
+```bash
+ros2 launch myrobot_vision camera.launch.py
+# or add launch_camera:=true to the real_robot bringup above
+```
+
 ## Unit Tests (No Robot / No ROS Required)
 
 All core logic (kinematics, serial parser, 2D EKF, speed profiler, navigation FSM, YAML mission loader) and STM32 firmware run offline. The navigation tests run the real logic on a simulated robot with motor lag and encoder quantisation:
@@ -82,5 +89,6 @@ See [tools/README.md](tools/README.md):
 1. Motor PID/FF (`tools/tune_arduino_pid.py`)
 2. Wheel radius & track (`tools/calibrate_kinematics.py`) → `src/myrobot_bringup/config/robot.yaml`
 3. Navigator parameters (`tools/tune_navigation.py`) → `src/myrobot_control/config/navigator.yaml`
+4. USB camera intrinsics (`tools/calibrate_camera.py`) → `src/myrobot_vision/config/camera_calibration.yaml`
 
 The full ordered checklist of what to do on physical hardware lives in [HARDWARE_TASKS.md](HARDWARE_TASKS.md) — keep it open while working on the robot.
