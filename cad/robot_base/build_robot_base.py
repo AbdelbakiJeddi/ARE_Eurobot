@@ -41,13 +41,21 @@ PLATE_W = 314.0  # Y width
 PLATE_R = 20.0  # corner radius
 PLATE_T = 5.0
 
-# --- Ball caster: 1/2" (12.7 mm) ball, short body ----------------------------
-# VERIFY against the bought part: it must be <= the space under the plate
-CASTER_BODY_D = 18.0
-CASTER_BALL_D = 12.7
-CASTER_HOLE_PITCH = 15.5  # 0.61", 2x #2 / M2
-CASTER_HOLE_D = 2.4
-CASTER_X = 105.0  # front caster at +X, rear at -X (axle is centered)
+# --- Ball caster: Souilah "Roue Folle a Bille en Metal 27mm" (7 TND) ----------
+# https://souilah-electronique.tn/moteurs-et-roues/303-roue-folle-a-bille-15mm.html
+# Mounted THROUGH the plate: barrel passes a clearance hole in the plate,
+# flange bolts on TOP of the plate. Ball and socket hang below the plate.
+# Dims from the listing photo scaled on the 27 mm ball + standard values: VERIFY
+CASTER_BALL_D = 27.0
+CASTER_TOTAL_H = 40.0  # floor -> top of flange (VERIFY with caliper)
+CASTER_BARREL_D = 32.0  # socket barrel outer dia at the plate (VERIFY)
+CASTER_FLANGE_D = 40.0  # round flange dia (VERIFY)
+CASTER_TAB_R = 7.5  # mounting tab end radius (VERIFY)
+CASTER_TAB_XY = 18.5  # tab center offset from caster axis (VERIFY)
+CASTER_HOLE_PITCH = 36.0  # 2x M4 hole spacing (VERIFY)
+CASTER_HOLE_D = 4.3  # M4 clearance (VERIFY)
+CASTER_FLANGE_T = 2.5
+CASTER_X = 98.0  # front caster at +X, rear at -X; flange tabs stay on the plate
 
 # --- Drive motor: JGB37-520, team STEP model (motor + its bracket) ------------
 # STEP frame: axis along X, shaft towards -X, flange underside on y=8, 2 solids
@@ -196,14 +204,17 @@ def drive_wheel():
 
 
 def ball_caster():
-    """Flange on the plate underside, socket cone, ball touching the floor."""
+    """Through-plate mount: ball on the floor, socket barrel through a 34 mm
+    plate hole, flange bolted on the plate top."""
     r = CASTER_BALL_D / 2.0
-    top = PLATE_Z0
-    flange = cyl_z(CASTER_BODY_D / 2.0, top - 3.0, top, 0, 0)
-    socket = Part.makeCone(CASTER_BODY_D / 2.0, 0.75 * r, top - 3.0 - 0.3 * r, V(0, 0, 0.3 * r))
-    c = fuse_all([flange, socket, Part.makeSphere(r, V(0, 0, r))])
+    ztop = PT  # plate top face
+    barrel = Part.makeCone(CASTER_BARREL_D / 2.0, 10.0, ztop - 8.0, V(0, 0, 8.0))
+    flange = cyl_z(CASTER_FLANGE_D / 2.0, ztop, ztop + CASTER_FLANGE_T, 0, 0)
+    tabs = [cyl_z(CASTER_TAB_R, ztop, ztop + CASTER_FLANGE_T,
+                  sx * CASTER_TAB_XY, 0) for sx in (-1, 1)]
+    c = fuse_all([barrel, flange, Part.makeSphere(r, V(0, 0, r))] + tabs)
     return cut_all(c, holes_z([(-CASTER_HOLE_PITCH / 2.0, 0), (CASTER_HOLE_PITCH / 2.0, 0)],
-                              CASTER_HOLE_D, top - 4.0, top + 1.0))
+                              CASTER_HOLE_D, ztop - 1.0, ztop + CASTER_FLANGE_T + 1.0))
 
 
 def board(x0, y0, l_y, w_x, h, holes_local, name):
@@ -254,16 +265,17 @@ def build():
     for x, y in bracket_base_holes():
         plate_holes += [(x, y, 3.4), (x, -y, 3.4)]
 
-    # --- casters ---
+    # --- casters (through-plate mount: barrel hole + 2x M4 from the top) ---
     cb = ball_caster()
     for sx, tag in ((1, "Front"), (-1, "Rear")):
         add("Casters", "Caster_Ball_" + tag, cb.translated(V(sx * CASTER_X, 0, 0)), C_ENC)
+        plate_holes.append((sx * CASTER_X, 0, CASTER_BARREL_D + 2.0))  # barrel pass-through
         for hx in (-CASTER_HOLE_PITCH / 2, CASTER_HOLE_PITCH / 2):
             plate_holes.append((sx * CASTER_X + hx, 0, CASTER_HOLE_D))
 
     # --- sensors ---
     g = GY521
-    imu, imu_so, pts = board(98.0, -g['w'] / 2, g['w'], g['l'], 4.0, [(2.5, 2.5), (g['w'] - 2.5, 2.5)], "imu")
+    imu, imu_so, pts = board(96.0, 28.0, g['w'], g['l'], 4.0, [(2.5, 2.5), (g['w'] - 2.5, 2.5)], "imu")
     add("Sensors", "IMU_MPU6050_GY521", imu, C_PCB)
     add("Sensors", "IMU_Standoffs", imu_so, C_STEEL)
     plate_holes += [(x, y, 3.4) for x, y in pts]
@@ -397,7 +409,7 @@ XACRO_OUT = os.path.join(DESC_PKG, "urdf", "robot", "robot_base_cad.xacro")
 MASS_FIXED = {
     "Motor_JGB37_520": 0.200,
     "Drive_Wheel_85": 0.075,
-    "Caster_Ball": 0.020,
+    "Caster_Ball": 0.045,
     "IMU_MPU6050_GY521": 0.005,
     "Deck_Standoffs_M4_80mm": 0.050,
 }

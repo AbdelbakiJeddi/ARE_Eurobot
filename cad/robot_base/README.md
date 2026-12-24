@@ -14,7 +14,7 @@ Frame: origin = floor between drive-wheel contacts (rotation center). +X fwd, +Y
 |---|---|---|
 | Plate | 5 mm alu, 250 x 314, R20 | underside 17.6 mm above floor |
 | Drive | 2x JGB37-520 + Hall encoder, team STEP model with its bracket, 85 mm wheel | axle centered, wheels at plate edge, track 260 mm |
-| Casters | 2x ball caster, 1/2" (12.7 mm) ball, modelled in the script | X = ±105, 2x M2 @ 15.5 mm |
+| Casters | 2x ball caster, 27 mm steel ball (Souilah "Roue Folle a Bille Metal 27mm"), modelled in the script | through-plate mount, X = ±98, 2x M4 @ 36 mm, barrel Ø34 hole in plate |
 | Sensors | MPU6050 IMU | |
 | Deck | 4x M4 standoff, 80 mm | (±113, ±145) |
 
