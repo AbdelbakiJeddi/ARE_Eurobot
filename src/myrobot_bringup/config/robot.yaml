@@ -1,0 +1,43 @@
+base_node:
+  ros__parameters:
+    port: "/dev/ttyUSB0"
+    baud: 115200
+    wheel_radius: 0.0425
+    wheel_separation: 0.260
+    ticks_per_rev: 900.0
+    max_linear_vel: 2.0
+    max_angular_vel: 5.0
+    max_wheel_vel: 20.0
+    cmd_vel_timeout: 0.5
+    tx_rate_hz: 50.0
+    odom_frame: "odom"
+    base_frame: "base_footprint"
+    publish_joint_states: true
+
+imu_node:
+  ros__parameters:
+    i2c_bus: 1
+    i2c_address: 0x68
+    rate_hz: 100.0
+    calibration_samples: 500
+    frame_id: "imu_link"
+
+localization_node:
+  ros__parameters:
+    odom_frame: "odom"
+    base_frame: "base_footprint"
+    publish_tf: true
+    imu_timeout: 0.25
+    gyro_bias: 0.0
+    xy_std_per_m: 0.03
+    xy_std_floor: 0.002
+    yaw_std_gyro_bias: 0.015
+    yaw_std_per_rad: 0.01
+    yaw_std_wheel_per_rad: 0.08
+    anchor_mahalanobis_gate: 11.34
+
+mission_runner_node:
+  ros__parameters:
+    mission_file: ""
+    auto_start: false
+    server_timeout: 20.0

@@ -1,8 +1,7 @@
 <?xml version="1.0"?>
 <robot name="my_robot" xmlns:xacro="http://www.ros.org/wiki/xacro">
 
-    <xacro:include filename="common_properties.xacro" />
-    <xacro:include filename="my_robot_homemade.xacro" />
-    <xacro:include filename="robot_ros2_control.xacro" />
+  <!-- CAD-generated robot base (see cad/robot_base/build_robot_base.py) -->
+  <xacro:include filename="robot_base_cad.xacro" />
 
 </robot>

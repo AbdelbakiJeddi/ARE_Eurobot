@@ -1,0 +1,110 @@
+"""Unit tests for myrobot_hardware.kinematics."""
+
+import math
+import pathlib
+import sys
+import unittest
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+
+from myrobot_hardware.kinematics import (
+    DEFAULT_TICKS_PER_REV,
+    EncoderReading,
+    WheelOdometry,
+    format_wheel_command,
+    parse_feedback_line,
+    twist_to_wheel_velocities,
+    yaw_to_quaternion,
+)
+
+
+class TestSerialProtocol(unittest.TestCase):
+    def test_format_command_matches_firmware(self) -> None:
+        self.assertEqual(format_wheel_command(2.5, -1.25), "L:2.500,R:-1.250\n")
+        self.assertEqual(format_wheel_command(-0.0, 1e-6), "L:0.000,R:0.000\n")
+
+    def test_parse_valid_feedback(self) -> None:
+        line = "L:900,6.283,R:-450,-3.142\r\n"
+        reading = parse_feedback_line(line, ticks_per_rev=900.0)
+        self.assertIsNotNone(reading)
+        assert reading is not None
+        self.assertEqual(reading.left_ticks, 900)
+        self.assertEqual(reading.right_ticks, -450)
+        self.assertAlmostEqual(reading.left_rad, 2.0 * math.pi, places=6)
+        self.assertAlmostEqual(reading.right_rad, -math.pi, places=6)
+        self.assertAlmostEqual(reading.left_vel, 6.283)
+        self.assertAlmostEqual(reading.right_vel, -3.142)
+
+    def test_parse_rejects_garbage_and_nonfinite(self) -> None:
+        bad_lines = [
+            "",
+            "OK",
+            "L:10,1.0",
+            "L:nan,1.0,R:10,1.0",
+            "L:10,inf,R:10,1.0",
+            "L:10.5,1.0,R:10,1.0",
+            "L:10,1.0,2.0,R:10,1.0",
+        ]
+        for line in bad_lines:
+            self.assertIsNone(parse_feedback_line(line), f"Should reject: {line!r}")
+
+
+class TestKinematics(unittest.TestCase):
+    def test_twist_straight(self) -> None:
+        wl, wr = twist_to_wheel_velocities(
+            v=0.425, w=0.0, wheel_radius=0.0425, wheel_separation=0.260
+        )
+        self.assertAlmostEqual(wl, 10.0, places=6)
+        self.assertAlmostEqual(wr, 10.0, places=6)
+
+    def test_twist_spin_left(self) -> None:
+        wl, wr = twist_to_wheel_velocities(
+            v=0.0, w=2.0, wheel_radius=0.05, wheel_separation=0.20
+        )
+        self.assertLess(wl, 0.0)
+        self.assertGreater(wr, 0.0)
+        self.assertAlmostEqual(wl, -wr, places=6)
+
+    def test_twist_preserves_curvature_on_wheel_saturation(self) -> None:
+        wl, wr = twist_to_wheel_velocities(
+            v=2.0,
+            w=2.0,
+            wheel_radius=0.0425,
+            wheel_separation=0.260,
+            max_linear_vel=2.0,
+            max_angular_vel=5.0,
+            max_wheel_vel=20.0,
+        )
+        self.assertAlmostEqual(max(abs(wl), abs(wr)), 20.0, places=6)
+        orig_l = (2.0 - 2.0 * 0.130) / 0.0425
+        orig_r = (2.0 + 2.0 * 0.130) / 0.0425
+        self.assertAlmostEqual(wl / wr, orig_l / orig_r, places=6)
+
+    def test_wheel_odometry_straight_and_turn(self) -> None:
+        odom = WheelOdometry(wheel_radius=0.05, wheel_separation=0.20, ticks_per_rev=1000.0)
+        odom.update(EncoderReading(5000, 0.0, -3000, 0.0, 0.0, 0.0))
+        self.assertEqual((odom.x, odom.y, odom.yaw), (0.0, 0.0, 0.0))
+
+        odom.update(EncoderReading(25000, 0.0, 17000, 0.0, 0.0, 0.0))
+        self.assertAlmostEqual(odom.x, 1.0, places=5)
+        self.assertAlmostEqual(odom.y, 0.0, places=5)
+        self.assertAlmostEqual(odom.yaw, 0.0, places=5)
+
+        ticks_90 = round((0.25 * math.pi * 0.20 / 0.05) * 1000.0)
+        odom.update(
+            EncoderReading(25000 - ticks_90, 0.0, 17000 + ticks_90, 0.0, 0.0, 0.0)
+        )
+        self.assertAlmostEqual(odom.x, 1.0, places=4)
+        self.assertAlmostEqual(odom.y, 0.0, places=4)
+        self.assertAlmostEqual(odom.yaw, math.pi / 2.0, places=3)
+
+    def test_yaw_to_quaternion(self) -> None:
+        qx, qy, qz, qw = yaw_to_quaternion(math.pi / 2.0)
+        self.assertEqual(qx, 0.0)
+        self.assertEqual(qy, 0.0)
+        self.assertAlmostEqual(qz, math.sqrt(0.5), places=6)
+        self.assertAlmostEqual(qw, math.sqrt(0.5), places=6)
+
+
+if __name__ == "__main__":
+    unittest.main()

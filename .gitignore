@@ -6,3 +6,9 @@ install/*
 *.log
 __pycache__/
 *.pyc
+
+my_tasks/
+HANDOVER.md
+
+# FreeCAD backups
+*.FCBak

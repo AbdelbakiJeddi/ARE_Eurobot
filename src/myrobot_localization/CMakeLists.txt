@@ -6,13 +6,9 @@ find_package(ament_cmake_python REQUIRED)
 
 ament_python_install_package(${PROJECT_NAME})
 
-install(
-  DIRECTORY config launch
-  DESTINATION share/${PROJECT_NAME}
-)
-
 install(PROGRAMS
-  ${PROJECT_NAME}/mpu6050_driver.py
+  ${PROJECT_NAME}/imu_node.py
+  ${PROJECT_NAME}/localization_node.py
   DESTINATION lib/${PROJECT_NAME}
 )
 

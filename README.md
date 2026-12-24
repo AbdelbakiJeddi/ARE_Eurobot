@@ -1,95 +1,86 @@
-# Real Robot — Simple Navigation
+# ARE_Eurobot — ROS 2 Differential-Drive Stack (Eurobot 2027)
 
-> **Active branch:** `feature/real/simple_nav`
+Minimal, self-contained ROS 2 navigation stack for our Eurobot 2027 robot. No `ros2_control`, no `robot_localization`, no spawner chains — just **4 core nodes** with pure-Python logic separated from thin ROS wrappers.
 
-Simple navigation stack for the physical robot (Raspberry Pi 5, Ubuntu 24.04, ROS 2 Jazzy). Implements a `Go_To_Pose` action server, a waypoint-following client, and an Arduino firmware PID with FeedForward.
+- **Platform:** Raspberry Pi 5, Ubuntu 24.04, ROS 2 Jazzy
+- **Motor controller:** Arduino Uno or STM32F407VG (same serial protocol)
+- **Sensors:** 2x JGB37-520 Hall encoders, MPU6050 IMU
 
-## General Description
+## Runtime Nodes
 
-This repository provides the core ROS 2 workspace needed to operate the custom mobile robot. It manages hardware I/O, kinematic control, robust pose estimation, and autonomous navigation.
+```
+                    /cmd_vel                  L:v,R:w (serial)
+  navigator_node ───────────► base_node ───────────────────────► STM32 / Arduino
+        ▲                         │                                     │
+        │ /odom                   │ /wheel/odom                         │ /imu/data_raw
+        │                         ▼                                     ▼
+  localization_node ◄─────────────┴───────────────────────────── imu_node (MPU6050)
+        ▲
+        │ /pose_anchor (future ArUco anchors)
+```
 
-The real hardware stack has reached several milestones:
-1. **ROS 2 Control**: standard `ros2_control` hardware interfaces for motor commands and encoder feedback.
-2. **IMU Support**: active MPU6050 reading for heading corrections.
-3. **EKF Filter**: `robot_localization` fuses wheel odometry and IMU data.
-4. **Go To Goal navigation action** with waypoints system.
+| Node | Package | Job |
+| --- | --- | --- |
+| `base_node` | `myrobot_hardware` | Serial to MCU (`/cmd_vel` → wheels, encoders → `/wheel/odom` + `/joint_states`) |
+| `imu_node` | `myrobot_localization` | Calibrated MPU6050 I2C driver → `/imu/data_raw` |
+| `localization_node` | `myrobot_localization` | 2D EKF (`/wheel/odom` + gyro Z + future `/pose_anchor`) → `/odom` + TF |
+| `navigator_node` | `myrobot_control` | `/navigate_to_pose` action server: turn, drive, stop and verify, final turn (brakes before re-aligning, creeps if it stops off the point) |
+| `mission_runner_node` | `myrobot_control` | Optional: runs named-waypoint YAML missions via `/navigate_to_pose` |
 
-## Branches
-- **`main`** — Stable integration branch.
-- **`feature/sim/nav2`** — Gazebo simulation of the same stack.
-- **`feature/sim/simple_nav`** — Simple-navigation work in simulation.
-- **`feature/real/nav2`** — Real-robot Nav2 implementation.
+Other packages:
+- `myrobot_interfaces` — `NavigateToPose.action`, `ResetPose.srv`
+- `myrobot_description` — CAD-generated URDF (`robot_base_cad.xacro`), STL meshes, RViz
+- `myrobot_bringup` — single launch file (`real_robot.launch.py`), node config (`config/robot.yaml`), YAML missions
+- `cad/robot_base/` — parametric FreeCAD model that generates the URDF meshes
+- `tools/` — standalone calibration and tuning scripts
 
-## Package Architecture
+## Build & Run
 
-Single-responsibility ROS 2 packages under `src/`:
-
-| Package | Responsibility |
-|---|---|
-| `myrobot_interfaces` | Custom actions/msgs/srvs (`NavigateToPose.action`) |
-| `myrobot_description` | URDF/xacro robot model, RViz display |
-| `myrobot_hardware` | ros2_control `SystemInterface` plugin (C++) + Arduino firmware (robot_control, feedforward) |
-| `myrobot_localization` | MPU6050 IMU driver + robot_localization EKF config |
-| `myrobot_control` | GoToGoal action server/client, twist_relay, simple_navigator |
-| `myrobot_utils` | Diagnostics: odom_logger, path_visualizer, wheel_odometry_logger |
-| `myrobot_bringup` | Central launch entry point + all configs, maps, waypoints |
-
-## Getting Started
-
-Prerequisites:
-- ROS 2 Jazzy
-- Ubuntu 22.04/24.04
-- Raspberry Pi 5 (or compatible hardware)
-
-Build:
 ```bash
 source /opt/ros/jazzy/setup.bash
+rosdep install --from-paths src --ignore-src -y
 colcon build
 source install/setup.bash
 ```
 
-Launch the full real-robot stack (add `launch_navigation:=true` for nav):
+Flash the motor controller first (see [firmware README](src/myrobot_hardware/firmware/README.md)).
+
+Launch the 4 core nodes (no auto mission):
 ```bash
 ros2 launch myrobot_bringup real_robot.launch.py
 ```
 
-Launch navigation only (requires hardware already running):
+Launch with a mission file:
 ```bash
-ros2 launch myrobot_control control.launch.py
+ros2 launch myrobot_bringup real_robot.launch.py launch_mission:=true mission_file:=/path/to/mission.yaml
 ```
 
-## Contributing
+Send a single goal manually:
+```bash
+ros2 action send_goal /navigate_to_pose myrobot_interfaces/action/NavigateToPose \
+  "{target_pose: {x: 1.0, y: 0.0, theta: 0.0}}"
+```
 
-Read `GENERAL_RULES.md` first. Summary:
+Reset pose (e.g. boot pose or corner re-zero):
+```bash
+ros2 service call /localization/reset_pose myrobot_interfaces/srv/ResetPose \
+  "{x: 0.0, y: 0.0, yaw: 0.0}"
+```
 
-1. Pick or create a ClickUp task. Use `NEW_TASK_TEMPLATE.md` for new ones.
-2. Branch: `type/CU-id-kebab-slug`. Example: `feat/CU-abc123-goal-tolerance`.
-3. Code, commit with Conventional Commits, reference `CU-abc123`.
-4. Push branch, open PR. Title = commit subject.
-5. Fill PR body from `TASK_DONE_TEMPLATE.md`.
-6. Wait for 1+ approval and CI green.
-7. Move task to `Done` only after merge + verified on rig/sim.
+## Unit Tests (No Robot / No ROS Required)
 
-## Documenting Your Work
+All core logic (kinematics, serial parser, 2D EKF, speed profiler, navigation FSM, YAML mission loader) and STM32 firmware run offline. The navigation tests run the real logic on a simulated robot with motor lag and encoder quantisation:
 
-Two templates in repo root:
+```bash
+bash tools/run_tests.sh
+python3 tools/sim_nav.py            # navigator on the simulated robot, --lag to change motor lag
+```
 
-- **`NEW_TASK_TEMPLATE.md`** — copy at task creation. Fields: Description, Desired Output, Input, Configuration, Docs Needed.
-- **`TASK_DONE_TEMPLATE.md`** — copy into PR body when done. Fields: Short Description, What Did, Data, Input, Output, Changes, Packages Needed, How to Run, Args.
+## Calibration & Tuning
 
-Tuning changes (PID, EKF, gains): document old vs new value, why, and link the test run in the PR body. No silent retunes.
+See [tools/README.md](tools/README.md):
+1. Motor PID/FF (`tools/tune_arduino_pid.py`)
+2. Wheel radius & track (`tools/calibrate_kinematics.py`) → `src/myrobot_bringup/config/robot.yaml`
+3. Navigator parameters (`tools/tune_navigation.py`) → `src/myrobot_control/config/navigator.yaml`
 
-Full rules: see `GENERAL_RULES.md`.
-
-## Recent changes
-- Holding time between consecutive waypoint goals.
-- Tuned rotate-to-heading PD gains.
-- QoS updated for odometry subscribers.
-- FeedForward added to the PID in the Arduino firmware.
-
-## Known issues / next steps
-- PID tuning on the real robot still to be refined (calibrate left/right feedforward independently).
-- EKF relies on wheel-odometry yaw + gyro; consider adding a magnetometer for absolute heading.
-- Full hardware-in-the-loop navigation test pending.
-- Start implementing computer vision modules (camera integration, object detection).
-- Define and implement game strategy and behavior execution logic.
+The full ordered checklist of what to do on physical hardware lives in [HARDWARE_TASKS.md](HARDWARE_TASKS.md) — keep it open while working on the robot.

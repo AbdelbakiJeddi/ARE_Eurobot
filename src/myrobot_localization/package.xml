@@ -3,7 +3,7 @@
 <package format="3">
   <name>myrobot_localization</name>
   <version>0.0.0</version>
-  <description>State estimation — IMU driver and EKF fusion</description>
+  <description>MPU6050 IMU driver (imu_node) and custom 2D pose fusion (localization_node)</description>
   <maintainer email="jeddiabdelbaki3@gmail.com">abok</maintainer>
   <license>Apache 2.0</license>
 
@@ -11,14 +11,14 @@
   <buildtool_depend>ament_cmake_python</buildtool_depend>
 
   <exec_depend>rclpy</exec_depend>
-  <exec_depend>rclcpp</exec_depend>
+  <depend>geometry_msgs</depend>
+  <depend>nav_msgs</depend>
   <depend>sensor_msgs</depend>
+  <depend>myrobot_interfaces</depend>
   <exec_depend>python3-smbus2</exec_depend>
   <exec_depend>i2c-tools</exec_depend>
-  <exec_depend>robot_localization</exec_depend>
-
-  <test_depend>ament_lint_auto</test_depend>
-  <test_depend>ament_lint_common</test_depend>
+  <exec_depend>tf2_ros_py</exec_depend>
+  <exec_depend>ros2launch</exec_depend>
 
   <export>
     <build_type>ament_cmake</build_type>

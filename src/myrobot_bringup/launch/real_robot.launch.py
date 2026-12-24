@@ -1,139 +1,139 @@
-import os
-
 from launch import LaunchDescription
-from launch.actions import (
-    DeclareLaunchArgument,
-    IncludeLaunchDescription,
-    TimerAction,
-)
+from launch.actions import DeclareLaunchArgument
 from launch.conditions import IfCondition
-from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
+from launch.substitutions import Command, LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
-from launch.substitutions import Command
 from launch_ros.substitutions import FindPackageShare
-from ament_index_python.packages import get_package_share_directory
 
 
 def generate_launch_description():
-    """
-    Real-robot bringup with sequenced node startup.
-    """
-    use_nav_arg = DeclareLaunchArgument(
-        "launch_navigation",
+    use_sim_time = LaunchConfiguration("use_sim_time")
+    use_sim_time_arg = DeclareLaunchArgument(
+        "use_sim_time",
         default_value="false",
-        description="Set to 'true' to also launch the go_to_goal navigation stack.",
+        description="Use simulation clock.",
     )
-    launch_navigation = LaunchConfiguration("launch_navigation")
 
-    description_pkg = get_package_share_directory("myrobot_description")
-    controller_pkg = get_package_share_directory("myrobot_bringup")
-    hardware_pkg = get_package_share_directory("myrobot_hardware")
-    navigation_pkg = get_package_share_directory("myrobot_control")
-
-    robot_description = ParameterValue(
-        Command([
-            "xacro ",
-            os.path.join(description_pkg, "urdf", "robot", "my_robot.urdf.xacro"),
+    params_file = LaunchConfiguration("params_file")
+    params_file_arg = DeclareLaunchArgument(
+        "params_file",
+        default_value=PathJoinSubstitution([
+            FindPackageShare("myrobot_bringup"),
+            "config",
+            "robot.yaml",
         ]),
-        value_type=str,
+        description="YAML parameters for base, IMU, localization and mission nodes.",
     )
 
-    controllers_yaml = os.path.join(controller_pkg, "config", "controllers.yaml")
-    ekf_yaml = os.path.join(
-        get_package_share_directory("myrobot_localization"), "config", "ekf.yaml")
+    launch_navigation = LaunchConfiguration("launch_navigation")
+    launch_navigation_arg = DeclareLaunchArgument(
+        "launch_navigation",
+        default_value="true",
+        description="Launch navigator_node.",
+    )
+
+    launch_mission = LaunchConfiguration("launch_mission")
+    launch_mission_arg = DeclareLaunchArgument(
+        "launch_mission",
+        default_value="false",
+        description="Launch mission_runner_node.",
+    )
+
+    mission_file = LaunchConfiguration("mission_file")
+    mission_file_arg = DeclareLaunchArgument(
+        "mission_file",
+        default_value=PathJoinSubstitution([
+            FindPackageShare("myrobot_bringup"),
+            "missions",
+            "test_square.yaml",
+        ]),
+        description="Mission YAML file passed to mission_runner_node.",
+    )
+
+    urdf_path = PathJoinSubstitution([
+        FindPackageShare("myrobot_description"),
+        "urdf",
+        "robot",
+        "my_robot.urdf.xacro",
+    ])
+    robot_description = ParameterValue(
+        Command(["xacro ", urdf_path]), value_type=str
+    )
 
     robot_state_publisher = Node(
         package="robot_state_publisher",
         executable="robot_state_publisher",
-        parameters=[{"robot_description": robot_description}],
-        output="screen",
-    )
-
-    controller_manager = Node(
-        package="controller_manager",
-        executable="ros2_control_node",
         parameters=[
             {"robot_description": robot_description},
-            controllers_yaml,
+            {"use_sim_time": use_sim_time},
         ],
         output="screen",
     )
 
-    # Bridge /cmd_vel (raw Twist, e.g. teleop) → /myrobot_controller/cmd_vel (TwistStamped)
-    twist_relay = TimerAction(
-        period=6.0,
-        actions=[
-            Node(
-                package="myrobot_control",
-                executable="twist_relay.py",
-                name="twist_relay",
-                output="screen",
-            ),
-        ],
+    base_node = Node(
+        package="myrobot_hardware",
+        executable="base_node.py",
+        name="base_node",
+        parameters=[params_file, {"use_sim_time": use_sim_time}],
+        output="screen",
     )
 
-    joint_state_broadcaster_spawner = TimerAction(
-        period=2.0,
-        actions=[
-            Node(
-                package="controller_manager",
-                executable="spawner",
-                arguments=[
-                    "joint_state_broadcaster",
-                    "--controller-manager", "/controller_manager",
-                    "--controller-manager-timeout", "30",
-                ],
-                output="screen",
-            ),
-        ],
+    imu_node = Node(
+        package="myrobot_localization",
+        executable="imu_node.py",
+        name="imu_node",
+        parameters=[params_file, {"use_sim_time": use_sim_time}],
+        output="screen",
     )
 
-    wheel_controller_spawner = TimerAction(
-        period=4.0,
-        actions=[
-            Node(
-                package="controller_manager",
-                executable="spawner",
-                arguments=[
-                    "myrobot_controller",
-                    "--controller-manager", "/controller_manager",
-                    "--controller-manager-timeout", "30",
-                ],
-                output="screen",
-            ),
-        ],
+    localization_node = Node(
+        package="myrobot_localization",
+        executable="localization_node.py",
+        name="localization_node",
+        parameters=[params_file, {"use_sim_time": use_sim_time}],
+        output="screen",
     )
 
-    localization = TimerAction(
-        period=8.0,
-        actions=[
-            IncludeLaunchDescription(
-                os.path.join(
-                    get_package_share_directory("myrobot_localization"),
-                    "launch", "localization.launch.py"),
-            ),
-        ],
-    )
+    navigator_params = PathJoinSubstitution([
+        FindPackageShare("myrobot_control"),
+        "config",
+        "navigator.yaml",
+    ])
 
-    navigation = TimerAction(
-        period=10.0,
-        actions=[
-            IncludeLaunchDescription(
-                os.path.join(navigation_pkg, "launch", "control.launch.py"),
-            ),
-        ],
+    navigator_node = Node(
+        package="myrobot_control",
+        executable="navigator_node.py",
+        name="navigator_node",
+        parameters=[navigator_params, {"use_sim_time": use_sim_time}],
         condition=IfCondition(launch_navigation),
+        output="screen",
+    )
+
+    mission_runner_node = Node(
+        package="myrobot_control",
+        executable="mission_runner_node.py",
+        name="mission_runner_node",
+        parameters=[
+            params_file,
+            {"use_sim_time": use_sim_time},
+            {"mission_file": mission_file},
+            {"auto_start": True},
+        ],
+        condition=IfCondition(launch_mission),
+        output="screen",
     )
 
     return LaunchDescription([
-        use_nav_arg,
-
+        use_sim_time_arg,
+        params_file_arg,
+        launch_navigation_arg,
+        launch_mission_arg,
+        mission_file_arg,
         robot_state_publisher,
-        controller_manager,
-        twist_relay,
-        joint_state_broadcaster_spawner,
-        wheel_controller_spawner,
-        localization,
-        navigation,
+        base_node,
+        imu_node,
+        localization_node,
+        navigator_node,
+        mission_runner_node,
     ])

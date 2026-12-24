@@ -7,15 +7,13 @@ find_package(ament_cmake_python REQUIRED)
 ament_python_install_package(${PROJECT_NAME})
 
 install(
-  DIRECTORY launch config
+  DIRECTORY config
   DESTINATION share/${PROJECT_NAME}
 )
 
 install(PROGRAMS
-  ${PROJECT_NAME}/go_to_goal_server.py
-  ${PROJECT_NAME}/go_to_goal_client.py
-  ${PROJECT_NAME}/twist_relay.py
-  ${PROJECT_NAME}/simple_navigator.py
+  ${PROJECT_NAME}/navigator_node.py
+  ${PROJECT_NAME}/mission_runner_node.py
   DESTINATION lib/${PROJECT_NAME}
 )
 
