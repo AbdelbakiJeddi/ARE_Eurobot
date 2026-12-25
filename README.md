@@ -3,6 +3,7 @@
 Minimal, self-contained ROS 2 navigation stack for our Eurobot 2027 robot. No `ros2_control`, no `robot_localization`, no spawner chains — just **4 core nodes** with pure-Python logic separated from thin ROS wrappers.
 
 - **Platform:** Raspberry Pi 5, Ubuntu 24.04, ROS 2 Jazzy
+- **Robot:** 66 mm drive wheels 264 mm apart, four ball casters, a vacuum head on a lift, two side arms, Grail fork ([CAD and frames](cad/robot_base/README.md))
 - **Motor controller:** Arduino Uno or STM32F407VG (same serial protocol)
 - **Sensors:** 2x JGB37-520 Hall encoders, MPU6050 IMU, USB (UVC) camera (intrinsics pending calibration)
 
@@ -30,9 +31,9 @@ Minimal, self-contained ROS 2 navigation stack for our Eurobot 2027 robot. No `r
 Other packages:
 - `myrobot_interfaces` — `NavigateToPose.action`, `ResetPose.srv`
 - `myrobot_vision` — USB camera launch (`/camera/image_raw`, `/camera/camera_info`) and calibration config; ArUco nodes later
-- `myrobot_description` — CAD-generated URDF (`robot_base_cad.xacro`), camera frames (`camera.xacro`), STL meshes, RViz
+- `myrobot_description` — robot model made from the CAD: `robot_base_cad.xacro` (body, wheels, casters), `gripper_cad.xacro` (lift, vacuum head, side arms, Grail fork), camera frames (`camera.xacro`), STL meshes, RViz
 - `myrobot_bringup` — single launch file (`real_robot.launch.py`), node config (`config/robot.yaml`), YAML missions
-- `cad/robot_base/` — parametric FreeCAD model that generates the URDF meshes
+- `cad/robot_base/` — the final robot as a STEP file and a FreeCAD file, and the script that makes the robot model from it
 - `tools/` — standalone calibration and tuning scripts
 
 ## Build & Run
@@ -56,6 +57,11 @@ Launch with a mission file:
 ros2 launch myrobot_bringup real_robot.launch.py launch_mission:=true mission_file:=/path/to/mission.yaml
 ```
 
+Look at the robot model and move its joints with sliders (no robot needed):
+```bash
+ros2 launch myrobot_description display.launch.py
+```
+
 Send a single goal manually:
 ```bash
 ros2 action send_goal /navigate_to_pose myrobot_interfaces/action/NavigateToPose \
@@ -76,7 +82,7 @@ ros2 launch myrobot_vision camera.launch.py
 
 ## Unit Tests (No Robot / No ROS Required)
 
-All core logic (kinematics, serial parser, 2D EKF, speed profiler, navigation FSM, YAML mission loader) and STM32 firmware run offline. The navigation tests run the real logic on a simulated robot with motor lag and encoder quantisation:
+All core logic (kinematics, serial parser, 2D EKF, speed profiler, navigation FSM, YAML mission loader, robot model against the settings) and STM32 firmware run offline. The navigation tests run the real logic on a simulated robot with motor lag and encoder quantisation:
 
 ```bash
 bash tools/run_tests.sh
@@ -90,5 +96,3 @@ See [tools/README.md](tools/README.md):
 2. Wheel radius & track (`tools/calibrate_kinematics.py`) → `src/myrobot_bringup/config/robot.yaml`
 3. Navigator parameters (`tools/tune_navigation.py`) → `src/myrobot_control/config/navigator.yaml`
 4. USB camera intrinsics (`tools/calibrate_camera.py`) → `src/myrobot_vision/config/camera_calibration.yaml`
-
-The full ordered checklist of what to do on physical hardware lives in [HARDWARE_TASKS.md](HARDWARE_TASKS.md) — keep it open while working on the robot.

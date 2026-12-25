@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 import math
 
+DEFAULT_WHEEL_RADIUS = 0.033      # m, from the CAD
+DEFAULT_WHEEL_SEPARATION = 0.264  # m, from the CAD
 DEFAULT_TICKS_PER_REV = 900.0
 TWO_PI = 2.0 * math.pi
 
@@ -101,8 +103,8 @@ def twist_to_wheel_velocities(
 class WheelOdometry:
     def __init__(
         self,
-        wheel_radius: float = 0.0425,
-        wheel_separation: float = 0.260,
+        wheel_radius: float = DEFAULT_WHEEL_RADIUS,
+        wheel_separation: float = DEFAULT_WHEEL_SEPARATION,
         ticks_per_rev: float = DEFAULT_TICKS_PER_REV,
     ) -> None:
         if wheel_radius <= 0.0 or wheel_separation <= 0.0 or ticks_per_rev <= 0.0:
@@ -143,12 +145,9 @@ class WheelOdometry:
             )
             return (self.x, self.y, self.yaw, self.v, self.w)
 
-        d_left = (
-            (reading.left_ticks - self._prev_left_ticks) / self.ticks_per_rev
-        ) * self.wheel_radius
-        d_right = (
-            (reading.right_ticks - self._prev_right_ticks) / self.ticks_per_rev
-        ) * self.wheel_radius
+        metres_per_tick = TWO_PI * self.wheel_radius / self.ticks_per_rev
+        d_left = (reading.left_ticks - self._prev_left_ticks) * metres_per_tick
+        d_right = (reading.right_ticks - self._prev_right_ticks) * metres_per_tick
 
         self._prev_left_ticks = reading.left_ticks
         self._prev_right_ticks = reading.right_ticks

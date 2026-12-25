@@ -52,7 +52,7 @@ class TestSerialProtocol(unittest.TestCase):
 class TestKinematics(unittest.TestCase):
     def test_twist_straight(self) -> None:
         wl, wr = twist_to_wheel_velocities(
-            v=0.425, w=0.0, wheel_radius=0.0425, wheel_separation=0.260
+            v=0.33, w=0.0, wheel_radius=0.033, wheel_separation=0.264
         )
         self.assertAlmostEqual(wl, 10.0, places=6)
         self.assertAlmostEqual(wr, 10.0, places=6)
@@ -69,15 +69,15 @@ class TestKinematics(unittest.TestCase):
         wl, wr = twist_to_wheel_velocities(
             v=2.0,
             w=2.0,
-            wheel_radius=0.0425,
-            wheel_separation=0.260,
+            wheel_radius=0.033,
+            wheel_separation=0.264,
             max_linear_vel=2.0,
             max_angular_vel=5.0,
             max_wheel_vel=20.0,
         )
         self.assertAlmostEqual(max(abs(wl), abs(wr)), 20.0, places=6)
-        orig_l = (2.0 - 2.0 * 0.130) / 0.0425
-        orig_r = (2.0 + 2.0 * 0.130) / 0.0425
+        orig_l = (2.0 - 2.0 * 0.132) / 0.033
+        orig_r = (2.0 + 2.0 * 0.132) / 0.033
         self.assertAlmostEqual(wl / wr, orig_l / orig_r, places=6)
 
     def test_wheel_odometry_straight_and_turn(self) -> None:
@@ -85,18 +85,35 @@ class TestKinematics(unittest.TestCase):
         odom.update(EncoderReading(5000, 0.0, -3000, 0.0, 0.0, 0.0))
         self.assertEqual((odom.x, odom.y, odom.yaw), (0.0, 0.0, 0.0))
 
+        # 20 wheel turns; one turn rolls the circumference, 2 * pi * radius
+        circumference = 2.0 * math.pi * 0.05
         odom.update(EncoderReading(25000, 0.0, 17000, 0.0, 0.0, 0.0))
-        self.assertAlmostEqual(odom.x, 1.0, places=5)
+        self.assertAlmostEqual(odom.x, 20.0 * circumference, places=5)
         self.assertAlmostEqual(odom.y, 0.0, places=5)
         self.assertAlmostEqual(odom.yaw, 0.0, places=5)
 
-        ticks_90 = round((0.25 * math.pi * 0.20 / 0.05) * 1000.0)
+        # quarter turn on the spot: each wheel rolls a quarter of the 0.20 m circle
+        ticks_90 = round(0.25 * math.pi * 0.20 / circumference * 1000.0)
         odom.update(
             EncoderReading(25000 - ticks_90, 0.0, 17000 + ticks_90, 0.0, 0.0, 0.0)
         )
-        self.assertAlmostEqual(odom.x, 1.0, places=4)
+        self.assertAlmostEqual(odom.x, 20.0 * circumference, places=4)
         self.assertAlmostEqual(odom.y, 0.0, places=4)
         self.assertAlmostEqual(odom.yaw, math.pi / 2.0, places=3)
+
+    def test_odometry_agrees_with_the_commanded_speed(self) -> None:
+        radius, separation, ticks = 0.033, 0.264, 900.0
+        for v, w in ((0.3, 0.0), (0.0, 1.0), (0.3, 0.5)):
+            left, right = twist_to_wheel_velocities(v, w, radius, separation)
+            odom = WheelOdometry(radius, separation, ticks)
+            for i in range(51):  # one second at 50 Hz
+                turns = i / 50.0 / (2.0 * math.pi)
+                odom.update(EncoderReading(
+                    round(left * turns * ticks), left, round(right * turns * ticks), right, 0.0, 0.0
+                ))
+            self.assertAlmostEqual(odom.x, v * (math.sin(w) / w if w else 1.0), delta=0.001)
+            self.assertAlmostEqual(odom.y, v * ((1.0 - math.cos(w)) / w if w else 0.0), delta=0.001)
+            self.assertAlmostEqual(odom.yaw, w, delta=0.005)
 
     def test_yaw_to_quaternion(self) -> None:
         qx, qy, qz, qw = yaw_to_quaternion(math.pi / 2.0)

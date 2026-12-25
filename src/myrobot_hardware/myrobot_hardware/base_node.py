@@ -13,6 +13,8 @@ import serial
 
 from myrobot_hardware.kinematics import (
     DEFAULT_TICKS_PER_REV,
+    DEFAULT_WHEEL_RADIUS,
+    DEFAULT_WHEEL_SEPARATION,
     EncoderReading,
     WheelOdometry,
     format_wheel_command,
@@ -28,8 +30,8 @@ class BaseNode(Node):
 
         self.declare_parameter("port", "/dev/ttyUSB0")
         self.declare_parameter("baud", 115200)
-        self.declare_parameter("wheel_radius", 0.0425)
-        self.declare_parameter("wheel_separation", 0.260)
+        self.declare_parameter("wheel_radius", DEFAULT_WHEEL_RADIUS)
+        self.declare_parameter("wheel_separation", DEFAULT_WHEEL_SEPARATION)
         self.declare_parameter("ticks_per_rev", DEFAULT_TICKS_PER_REV)
         self.declare_parameter("max_linear_vel", 2.0)
         self.declare_parameter("max_angular_vel", 5.0)

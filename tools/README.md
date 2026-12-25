@@ -29,7 +29,9 @@ ros2 launch myrobot_bringup real_robot.launch.py launch_navigation:=false
 python3 tools/calibrate_kinematics.py
 ```
 
-Update `wheel_radius` and `wheel_separation` in `src/myrobot_bringup/config/robot.yaml` with the measured values.
+Check `ticks_per_rev` first (now 900; the old CAD notes say 1320 for a 1:30 gearbox). With `base_node` running, watch `ros2 topic echo /joint_states` and turn one wheel by hand exactly 10 turns: its position must change by 62.8 rad. If not, the right value is 900 × measured / 62.8. Change it in `src/myrobot_bringup/config/robot.yaml` **and** in the firmware (`TICKS_PER_REV`), then tune the motors again (section 1).
+
+The script starts from the values in `src/myrobot_bringup/config/robot.yaml`; write the corrected `wheel_radius` and `wheel_separation` back there, rebuild (`colcon build --packages-select myrobot_bringup`) and restart `base_node` before the next run.
 
 ## 3. Navigator Parameters (`tune_navigation.py`)
 
@@ -86,4 +88,4 @@ ros2 launch myrobot_vision camera.launch.py video_device:=/dev/video0
 
 Topics: `/camera/image_raw` (`rgb8`) and `/camera/camera_info`, both in `camera_optical_frame`. They also start with the full stack via `ros2 launch myrobot_bringup real_robot.launch.py launch_camera:=true`. If the camera rejects `YUYV` or `640x480`, check `v4l2-ctl --list-formats-ext` and edit `pixel_format` / `image_size` in `src/myrobot_vision/config/camera.yaml` (rebuild, and re-calibrate if the resolution changes).
 
-Camera frames `camera_link` / `camera_optical_frame` are defined in `src/myrobot_description/urdf/robot/camera.xacro`. Its mount xyz/pitch are placeholders until the camera bracket is built and measured.
+Camera frames `camera_link` / `camera_optical_frame` are defined in `src/myrobot_description/urdf/robot/camera.xacro`. The pose comes from the CAD: lens 117 mm in front of the axle, 328.5 mm above the floor, 29° down. Measure it again on the real robot.

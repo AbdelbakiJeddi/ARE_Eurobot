@@ -1,0 +1,146 @@
+<?xml version="1.0"?>
+<!--
+  Made from the CAD by cad/robot_base/make_urdf.py. Do not edit by hand: change the CAD and run it again.
+  Zero: lift down, head upright, arms closed on the boxes, fork down. Start pose: the same with the arms parked (pi).
+  Masses of bought parts are estimates (MASS in the script).
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <link name="lift_link">
+    <visual>
+      <geometry><mesh filename="package://myrobot_description/meshes/robot_base/lift.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="grey"/>
+    </visual>
+    <collision>
+      <origin xyz="-0.0095 0 0"/>
+      <geometry><box size="0.047 0.133 0.052"/></geometry>
+    </collision>
+    <inertial>
+      <origin xyz="-0.00338 0.00046 -0.00045"/>
+      <mass value="0.2447"/>
+      <inertia ixx="4.3489e-04" ixy="1.7015e-06" ixz="-8.1463e-07" iyy="7.2557e-05" iyz="2.1911e-06" izz="4.3612e-04"/>
+    </inertial>
+  </link>
+
+  <joint name="lift_joint" type="${'prismatic' if movable else 'fixed'}">
+    <parent link="base_link"/>
+    <child link="lift_link"/>
+    <origin xyz="0.112 0 0.132" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="0" upper="0.105" effort="50" velocity="0.04"/>
+  </joint>
+
+  <link name="head_link">
+    <visual>
+      <geometry><mesh filename="package://myrobot_description/meshes/robot_base/head.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="wood"/>
+    </visual>
+    <visual>
+      <geometry><mesh filename="package://myrobot_description/meshes/robot_base/head_cups.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="orange"/>
+    </visual>
+    <visual>
+      <geometry><mesh filename="package://myrobot_description/meshes/robot_base/head_parts.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="grey"/>
+    </visual>
+    <collision>
+      <origin xyz="0.014 0 -0.0045"/>
+      <geometry><box size="0.028 0.104 0.165"/></geometry>
+    </collision>
+    <inertial>
+      <origin xyz="0.01022 0 -0.00327"/>
+      <mass value="0.1492"/>
+      <inertia ixx="4.9838e-04" ixy="0" ixz="1.2668e-06" iyy="3.4465e-04" iyz="0" izz="1.8564e-04"/>
+    </inertial>
+  </link>
+
+  <joint name="wrist_joint" type="${'revolute' if movable else 'fixed'}">
+    <parent link="lift_link"/>
+    <child link="head_link"/>
+    <origin xyz="0.021 0 0" rpy="0 0 0"/>
+    <axis xyz="1 0 0"/>
+    <limit lower="0" upper="${pi}" effort="0.9" velocity="6"/>
+  </joint>
+
+  <!-- Middle of the three boxes, on the face that the cups hold -->
+  <link name="grip_link"/>
+
+  <joint name="grip_joint" type="fixed">
+    <parent link="head_link"/>
+    <child link="grip_link"/>
+    <origin xyz="0.028 0 0" rpy="0 0 0"/>
+  </joint>
+
+  <link name="left_arm_link">
+    <visual>
+      <geometry><mesh filename="package://myrobot_description/meshes/robot_base/left_arm.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="green"/>
+    </visual>
+    <collision>
+      <origin xyz="0.0355 0.001 0.0085"/>
+      <geometry><box size="0.089 0.02 0.233"/></geometry>
+    </collision>
+    <inertial>
+      <origin xyz="0.02268 0.00386 0.00992"/>
+      <mass value="0.1309"/>
+      <inertia ixx="7.0737e-04" ixy="-5.6878e-06" ixz="6.2634e-07" iyy="7.9991e-04" iyz="-6.8532e-07" izz="9.9562e-05"/>
+    </inertial>
+  </link>
+
+  <joint name="left_arm_joint" type="${'revolute' if movable else 'fixed'}">
+    <parent link="base_link"/>
+    <child link="left_arm_link"/>
+    <origin xyz="0.112 0.163 0.132" rpy="0 0 ${0 if movable else pi}"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="0" upper="${pi}" effort="0.9" velocity="6"/>
+  </joint>
+
+  <link name="right_arm_link">
+    <visual>
+      <geometry><mesh filename="package://myrobot_description/meshes/robot_base/right_arm.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="green"/>
+    </visual>
+    <collision>
+      <origin xyz="0.0355 -0.001 0.0085"/>
+      <geometry><box size="0.089 0.02 0.233"/></geometry>
+    </collision>
+    <inertial>
+      <origin xyz="0.02268 -0.00386 0.00992"/>
+      <mass value="0.1309"/>
+      <inertia ixx="7.0737e-04" ixy="5.6878e-06" ixz="6.2634e-07" iyy="7.9991e-04" iyz="6.8532e-07" izz="9.9562e-05"/>
+    </inertial>
+  </link>
+
+  <joint name="right_arm_joint" type="${'revolute' if movable else 'fixed'}">
+    <parent link="base_link"/>
+    <child link="right_arm_link"/>
+    <origin xyz="0.112 -0.163 0.132" rpy="0 0 ${0 if movable else pi}"/>
+    <axis xyz="0 0 -1"/>
+    <limit lower="0" upper="${pi}" effort="0.9" velocity="6"/>
+  </joint>
+
+  <link name="grail_fork_link">
+    <visual>
+      <geometry><mesh filename="package://myrobot_description/meshes/robot_base/grail_fork.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="green"/>
+    </visual>
+    <collision>
+      <origin xyz="0.024 0.0015 0.016"/>
+      <geometry><box size="0.082 0.048 0.026"/></geometry>
+    </collision>
+    <inertial>
+      <origin xyz="0.03376 -0.0003 0.01254"/>
+      <mass value="0.0240"/>
+      <inertia ixx="6.8393e-06" ixy="3.3212e-07" ixz="-1.7069e-06" iyy="1.2040e-05" iyz="3.9922e-08" izz="1.6408e-05"/>
+    </inertial>
+  </link>
+
+  <joint name="grail_fork_joint" type="${'prismatic' if movable else 'fixed'}">
+    <parent link="base_link"/>
+    <child link="grail_fork_link"/>
+    <origin xyz="-0.108 0 -0.033" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="0" upper="0.317" effort="10" velocity="0.05"/>
+  </joint>
+
+</robot>

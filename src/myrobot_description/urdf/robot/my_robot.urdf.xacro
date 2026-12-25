@@ -1,10 +1,18 @@
 <?xml version="1.0"?>
 <robot name="my_robot" xmlns:xacro="http://www.ros.org/wiki/xacro">
 
-  <!-- CAD-generated robot base (see cad/robot_base/build_robot_base.py) -->
-  <xacro:include filename="robot_base_cad.xacro" />
+  <!--
+    false: lift, wrist, side arms and Grail fork are drawn in the start pose, because no node reports them yet.
+    true:  they are joints that move, and something must send their positions on /joint_states.
+  -->
+  <xacro:arg name="movable_gripper" default="false"/>
+  <xacro:property name="movable" value="$(arg movable_gripper)"/>
 
-  <!-- USB camera frames (mount pose is a placeholder until measured) -->
+  <!-- Made from the CAD by cad/robot_base/make_urdf.py -->
+  <xacro:include filename="robot_base_cad.xacro" />
+  <xacro:include filename="gripper_cad.xacro" />
+
+  <!-- Camera frames (pose from the CAD until it is measured) -->
   <xacro:include filename="camera.xacro" />
 
 </robot>

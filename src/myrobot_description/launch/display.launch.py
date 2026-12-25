@@ -1,4 +1,6 @@
+import math
 import os
+
 from ament_index_python.packages import get_package_share_directory
 
 from launch import LaunchDescription
@@ -17,8 +19,10 @@ def generate_launch_description():
         description="Absolute path to robot urdf file"
     )
 
-    robot_description = ParameterValue(Command(["xacro ", LaunchConfiguration("model")]),
-                                       value_type=str)
+    # movable_gripper: here the sliders move the lift, wrist, arms and Grail fork as well
+    robot_description = ParameterValue(
+        Command(["xacro ", LaunchConfiguration("model"), " movable_gripper:=true"]),
+        value_type=str)
 
     robot_state_publisher_node = Node(
         package="robot_state_publisher",
@@ -28,7 +32,9 @@ def generate_launch_description():
 
     joint_state_publisher_gui_node = Node(
         package="joint_state_publisher_gui",
-        executable="joint_state_publisher_gui"
+        executable="joint_state_publisher_gui",
+        # start with the side arms parked, like the real robot
+        parameters=[{"zeros": {"left_arm_joint": math.pi, "right_arm_joint": math.pi}}]
     )
 
     rviz_node = Node(

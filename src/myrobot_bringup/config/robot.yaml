@@ -2,8 +2,8 @@ base_node:
   ros__parameters:
     port: "/dev/ttyUSB0"
     baud: 115200
-    wheel_radius: 0.0425
-    wheel_separation: 0.260
+    wheel_radius: 0.033
+    wheel_separation: 0.264
     ticks_per_rev: 900.0
     max_linear_vel: 2.0
     max_angular_vel: 5.0
