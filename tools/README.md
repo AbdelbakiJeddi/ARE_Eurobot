@@ -8,7 +8,7 @@ Standalone scripts kept outside the ROS 2 runtime packages. Run them directly wi
 2. **Wheel Kinematics** — `calibrate_kinematics.py` (`wheel_radius`, `wheel_separation` in `config/robot.yaml`)
 3. **Navigator PID & Profiler** — `tune_navigation.py` (`/navigator_node` parameters)
 4. **Pose Check** — `odom_logger.py` (inspect `/odom` vs `/wheel/odom`)
-5. **Camera Intrinsics** — `calibrate_camera.py` (`camera_calibration.yaml` in `src/myrobot_vision/config/`)
+5. **Camera** — `calibrate_camera.py` (any camera in `src/myrobot_vision/config/cameras.yaml`)
 
 ## 1. Motor PID (`tune_arduino_pid.py`)
 
@@ -63,29 +63,49 @@ python3 tools/odom_logger.py                          # fused /odom
 python3 tools/odom_logger.py --topic /wheel/odom      # raw wheel odom
 ```
 
-## 5. Camera Intrinsics (`calibrate_camera.py`)
+## 5. Camera Calibration (`calibrate_camera.py`)
 
-Requires a USB (UVC) camera and OpenCV (`sudo apt install python3-opencv`; rosdep also pulls it via `myrobot_vision`).
+Works for any camera. All cameras are listed in `src/myrobot_vision/config/cameras.yaml`; the line `active:` says which one the robot uses. Needs OpenCV (`sudo apt install python3-opencv`).
 
-Default board: **9x6 inner corners** (10x7 squares, 25 mm each). Print one, mount it flat, and measure the square size. For a different board pass `--cols`, `--rows`, `--square-size` (metres).
+**Change to another camera:**
+1. In `cameras.yaml`, copy a block, give it a new name and fill in driver, device, picture size and lens type. Set `active:` to that name.
+2. Turn autofocus off under `controls:`. A change of focus makes the calibration wrong.
+3. Calibrate it (below), then rebuild: `colcon build --packages-select myrobot_vision`.
+4. If the lens sits at another place on the robot, correct the pose in `src/myrobot_description/urdf/robot/camera.xacro`.
 
-Headless on the Pi (works over SSH):
+Each camera and picture size keeps its own file, `src/myrobot_vision/config/calibration/<camera>_<width>x<height>.yaml`, so you can switch back without calibrating again.
 
-```bash
-python3 tools/calibrate_camera.py --device /dev/video0 --auto --no-display
-```
+**Calibrate.** Default board: **9x6 inner corners** (10x7 squares, 25 mm each). Print it, glue it on something flat, and measure the squares. For another board pass `--cols`, `--rows`, `--square-size` (metres).
 
-Show the whole board to the camera; it captures 20 views at 1 s intervals. Move and tilt the board between captures so it fills the frame at several distances, angles and corners (especially near the image edges). Ctrl+C aborts.
-
-With a monitor, omit `--auto --no-display`: a preview opens, SPACE captures a detected board, `c` calibrates, `q`/ESC quits. Add `--save-images DIR` to keep the captured frames, and use `--images DIR` later to re-calibrate from a directory without the camera.
-
-The script runs OpenCV `calibrateCamera` and writes camera_info_manager YAML (`K`, plumb_bob `D`, `R`, `P`, RMS) to `src/myrobot_vision/config/camera_calibration.yaml`. Re-run if RMS > 1 px with sharper frames and more views. Rebuild so the YAML is installed, then launch:
+USB camera, over SSH, with the camera node stopped:
 
 ```bash
-colcon build --packages-select myrobot_vision
-ros2 launch myrobot_vision camera.launch.py video_device:=/dev/video0
+python3 tools/calibrate_camera.py --auto --no-display
 ```
 
-Topics: `/camera/image_raw` (`rgb8`) and `/camera/camera_info`, both in `camera_optical_frame`. They also start with the full stack via `ros2 launch myrobot_bringup real_robot.launch.py launch_camera:=true`. If the camera rejects `YUYV` or `640x480`, check `v4l2-ctl --list-formats-ext` and edit `pixel_format` / `image_size` in `src/myrobot_vision/config/camera.yaml` (rebuild, and re-calibrate if the resolution changes).
+Any other camera, with its ROS driver running in another terminal:
 
-Camera frames `camera_link` / `camera_optical_frame` are defined in `src/myrobot_description/urdf/robot/camera.xacro`. The pose comes from the CAD: lens 117 mm in front of the axle, 328.5 mm above the floor, 29° down. Measure it again on the real robot.
+```bash
+ros2 launch myrobot_vision camera.launch.py camera:=pi_camera3_wide
+python3 tools/calibrate_camera.py --camera pi_camera3_wide --auto --no-display
+```
+
+Hold the board still for each picture, then move it. It takes 20 views and says which parts of the picture are still missing. A view counts only if the board has moved. Bring the board to the edges and tilt it left, right, up and down.
+
+With a monitor, leave out `--auto --no-display`: SPACE takes a view, `c` calibrates, `q` stops. `--save-images DIR` keeps the pictures, and `--images DIR` calibrates from them later, for example to try another lens type.
+
+**A poor result is not saved** and the old file stays: error above 1 px, board never near the edges, or never tilted. The tool says what to do better. `--force` saves it anyway.
+
+**Use it:**
+
+```bash
+ros2 launch myrobot_vision camera.launch.py                      # the active camera
+ros2 launch myrobot_vision camera.launch.py camera:=usb_camera   # another one
+ros2 launch myrobot_bringup real_robot.launch.py launch_camera:=true
+```
+
+Every camera publishes `/camera/image_raw` and `/camera/camera_info` in `camera_optical_frame`, so the other nodes do not change with the camera. The launch prints a warning when the camera has no calibration for its picture size.
+
+**Raspberry Pi cameras** use the driver `camera_ros` (`sudo apt install ros-jazzy-camera-ros`). The Camera Module 3 also needs Raspberry Pi's own version of libcamera, which on Ubuntu must be built from source; see the [camera_ros instructions](https://github.com/christianrauch/camera_ros). Not tried on our robot yet.
+
+The camera pose in `camera.xacro` comes from the CAD: lens 117 mm in front of the axle, 328.5 mm above the floor, 29° down. Measure it again on the real robot.

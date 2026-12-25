@@ -1,4 +1,4 @@
-"""Offline tests for the USB camera config and intrinsic calibration output."""
+"""Offline tests for the calibration file format and the camera frames."""
 
 import importlib.util
 import pathlib
@@ -104,7 +104,7 @@ class TestCameraInfoYaml(unittest.TestCase):
         self.assertEqual(data["camera_name"], "usb_camera")
 
 
-class TestCameraDescriptionAndConfig(unittest.TestCase):
+class TestCameraDescription(unittest.TestCase):
     def test_camera_frames_in_xacro(self) -> None:
         xacro_path = (
             REPO_ROOT
@@ -124,20 +124,6 @@ class TestCameraDescriptionAndConfig(unittest.TestCase):
 
         robot_xacro = xacro_path.with_name("my_robot.urdf.xacro")
         self.assertIn('filename="camera.xacro"', robot_xacro.read_text(encoding="utf-8"))
-
-    def test_camera_params_match_optical_frame(self) -> None:
-        cfg_path = (
-            REPO_ROOT
-            / "src"
-            / "myrobot_vision"
-            / "config"
-            / "camera.yaml"
-        )
-        cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
-        params = cfg["camera"]["v4l2_camera"]["ros__parameters"]
-        self.assertEqual(params["camera_frame_id"], "camera_optical_frame")
-        self.assertEqual(params["image_size"], [640, 480])
-        self.assertEqual(params["video_device"], "/dev/video0")
 
 
 if __name__ == "__main__":

@@ -1,60 +1,49 @@
-"""Launch the USB (UVC) camera as /camera/image_raw + /camera/camera_info."""
+"""Launch any camera from config/cameras.yaml as /camera/image_raw + /camera/camera_info."""
 
 import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument
+from launch.actions import DeclareLaunchArgument, LogInfo, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
+
+from myrobot_vision.camera_config import calibration_path, driver_node, load_camera
+
+
+def _start_camera(context):
+    config_file = LaunchConfiguration("cameras_file").perform(context)
+    camera = load_camera(config_file, LaunchConfiguration("camera").perform(context))
+    calibration = calibration_path(config_file, camera)
+
+    if calibration.is_file():
+        info_url = calibration.resolve().as_uri()
+        message = f"Camera '{camera.name}', calibration {calibration.name}"
+    else:
+        info_url = ""
+        message = (
+            f"WARNING: camera '{camera.name}' is NOT calibrated at "
+            f"{camera.image_size[0]}x{camera.image_size[1]} ({calibration.name} is missing). "
+            "Run tools/calibrate_camera.py and rebuild myrobot_vision."
+        )
+
+    node = driver_node(camera, info_url)
+    return [LogInfo(msg=message),
+            Node(**{**node, "parameters": [node["parameters"]]}, output="screen")]
 
 
 def generate_launch_description():
     share = get_package_share_directory("myrobot_vision")
-    default_params = os.path.join(share, "config", "camera.yaml")
-    calibration_path = os.path.join(share, "config", "camera_calibration.yaml")
-    default_info_url = (
-        "file://" + calibration_path if os.path.exists(calibration_path) else ""
-    )
-
-    params_file = LaunchConfiguration("params_file")
-    video_device = LaunchConfiguration("video_device")
-    camera_info_url = LaunchConfiguration("camera_info_url")
-
-    args = [
+    return LaunchDescription([
         DeclareLaunchArgument(
-            "params_file",
-            default_value=default_params,
-            description="v4l2_camera parameters YAML.",
+            "cameras_file",
+            default_value=os.path.join(share, "config", "cameras.yaml"),
+            description="List of cameras.",
         ),
         DeclareLaunchArgument(
-            "video_device",
-            default_value="/dev/video0",
-            description="USB camera device node.",
+            "camera",
+            default_value="",
+            description="Camera name from cameras.yaml (empty: the active one).",
         ),
-        DeclareLaunchArgument(
-            "camera_info_url",
-            default_value=default_info_url,
-            description=(
-                "Camera calibration YAML URL from tools/calibrate_camera.py "
-                "(empty until the calibration file is installed)."
-            ),
-        ),
-    ]
-
-    camera_node = Node(
-        package="v4l2_camera",
-        executable="v4l2_camera_node",
-        name="v4l2_camera",
-        namespace="camera",
-        parameters=[
-            params_file,
-            {
-                "video_device": video_device,
-                "camera_info_url": camera_info_url,
-            },
-        ],
-        output="screen",
-    )
-
-    return LaunchDescription([*args, camera_node])
+        OpaqueFunction(function=_start_camera),
+    ])

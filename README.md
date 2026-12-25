@@ -30,7 +30,7 @@ Minimal, self-contained ROS 2 navigation stack for our Eurobot 2027 robot. No `r
 
 Other packages:
 - `myrobot_interfaces` — `NavigateToPose.action`, `ResetPose.srv`
-- `myrobot_vision` — USB camera launch (`/camera/image_raw`, `/camera/camera_info`) and calibration config; ArUco nodes later
+- `myrobot_vision` — launches any camera listed in `config/cameras.yaml` (`/camera/image_raw`, `/camera/camera_info`) with its own calibration; ArUco nodes later
 - `myrobot_description` — robot model made from the CAD: `robot_base_cad.xacro` (body, wheels, casters), `gripper_cad.xacro` (lift, vacuum head, side arms, Grail fork), camera frames (`camera.xacro`), STL meshes, RViz
 - `myrobot_bringup` — single launch file (`real_robot.launch.py`), node config (`config/robot.yaml`), YAML missions
 - `cad/robot_base/` — the final robot as a STEP file and a FreeCAD file, and the script that makes the robot model from it
@@ -74,7 +74,7 @@ ros2 service call /localization/reset_pose myrobot_interfaces/srv/ResetPose \
   "{x: 0.0, y: 0.0, yaw: 0.0}"
 ```
 
-USB camera only (after calibrating, see [tools/README.md](tools/README.md)):
+Camera only (to change or calibrate a camera, see [tools/README.md](tools/README.md)):
 ```bash
 ros2 launch myrobot_vision camera.launch.py
 # or add launch_camera:=true to the real_robot bringup above
@@ -95,4 +95,4 @@ See [tools/README.md](tools/README.md):
 1. Motor PID/FF (`tools/tune_arduino_pid.py`)
 2. Wheel radius & track (`tools/calibrate_kinematics.py`) → `src/myrobot_bringup/config/robot.yaml`
 3. Navigator parameters (`tools/tune_navigation.py`) → `src/myrobot_control/config/navigator.yaml`
-4. USB camera intrinsics (`tools/calibrate_camera.py`) → `src/myrobot_vision/config/camera_calibration.yaml`
+4. Camera (`tools/calibrate_camera.py`) → `src/myrobot_vision/config/calibration/`

@@ -38,7 +38,14 @@ def generate_launch_description():
     launch_camera_arg = DeclareLaunchArgument(
         "launch_camera",
         default_value="false",
-        description="Launch USB camera (v4l2_camera via myrobot_vision).",
+        description="Launch the camera (myrobot_vision).",
+    )
+
+    camera = LaunchConfiguration("camera")
+    camera_arg = DeclareLaunchArgument(
+        "camera",
+        default_value="",
+        description="Camera name from myrobot_vision/config/cameras.yaml (empty: the active one).",
     )
 
     launch_mission = LaunchConfiguration("launch_mission")
@@ -77,6 +84,7 @@ def generate_launch_description():
                 "camera.launch.py",
             ])
         ),
+        launch_arguments={"camera": camera}.items(),
         condition=IfCondition(launch_camera),
     )
 
@@ -148,6 +156,7 @@ def generate_launch_description():
         params_file_arg,
         launch_navigation_arg,
         launch_camera_arg,
+        camera_arg,
         launch_mission_arg,
         mission_file_arg,
         camera_launch,
