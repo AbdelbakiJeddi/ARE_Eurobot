@@ -35,6 +35,7 @@ from myrobot_vision.camera_config import (  # noqa: E402
     calibration_path,
     load_camera,
 )
+from myrobot_vision.images import ros_image_to_bgr  # noqa: E402
 
 DEFAULT_CONFIG = REPO_ROOT / "src" / "myrobot_vision" / "config" / "cameras.yaml"
 IMAGE_TOPIC = "/camera/image_raw"
@@ -340,20 +341,6 @@ def find_problems(calib: CameraCalibration, corners_views: list[np.ndarray]) -> 
             f"only {tilted} views with the board tilted {MIN_TILT:g} degrees or more "
             f"(need {MIN_TILTED_VIEWS}): tilt it left, right, up and down")
     return problems
-
-
-def ros_image_to_bgr(msg) -> np.ndarray:
-    """sensor_msgs/Image to a BGR picture."""
-    order = {"bgr8": [0, 1, 2], "rgb8": [2, 1, 0], "bgra8": [0, 1, 2], "rgba8": [2, 1, 0],
-             "mono8": [0, 0, 0]}.get(msg.encoding)
-    if order is None:
-        raise ValueError(
-            f"Picture encoding '{msg.encoding}' is not supported. "
-            "Set the driver to rgb8 or bgr8 in cameras.yaml.")
-    channels = {"mono8": 1, "bgra8": 4, "rgba8": 4}.get(msg.encoding, 3)
-    rows = np.frombuffer(msg.data, np.uint8).reshape(msg.height, msg.step)
-    pixels = rows[:, : msg.width * channels].reshape(msg.height, msg.width, channels)
-    return np.ascontiguousarray(pixels[..., order])
 
 
 class DeviceSource:

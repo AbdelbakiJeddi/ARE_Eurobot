@@ -26,6 +26,8 @@ calcam = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = calcam
 spec.loader.exec_module(calcam)
 
+from myrobot_vision import images  # noqa: E402  (the tool adds the package to the path)
+
 COLS, ROWS, SQUARE = 9, 6, 0.025
 # lens: (width, height, focal length, true distortion)
 CAMERAS = {
@@ -228,12 +230,17 @@ class TestRosPictures(unittest.TestCase):
                 padded = np.hstack([rows, np.zeros((2, 4), np.uint8)])  # drivers may pad each row
                 msg = types.SimpleNamespace(encoding=encoding, height=2, width=3,
                                             step=padded.shape[1], data=padded.tobytes())
-                np.testing.assert_array_equal(calcam.ros_image_to_bgr(msg), bgr)
+                np.testing.assert_array_equal(images.ros_image_to_bgr(msg), bgr)
+
+    def test_there_and_back(self) -> None:
+        bgr = np.arange(2 * 3 * 3, dtype=np.uint8).reshape(2, 3, 3)
+        msg = images.fill_ros_image(types.SimpleNamespace(), bgr)
+        np.testing.assert_array_equal(images.ros_image_to_bgr(msg), bgr)
 
     def test_unknown_encoding_is_named(self) -> None:
         msg = types.SimpleNamespace(encoding="bayer_x", height=1, width=1, step=1, data=b"0")
         with self.assertRaisesRegex(ValueError, "bayer_x"):
-            calcam.ros_image_to_bgr(msg)
+            images.ros_image_to_bgr(msg)
 
 
 if __name__ == "__main__":

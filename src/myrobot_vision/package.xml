@@ -3,13 +3,16 @@
 <package format="3">
   <name>myrobot_vision</name>
   <version>0.0.0</version>
-  <description>Camera list, camera launch and calibrations (ArUco nodes come later)</description>
+  <description>Camera list, camera launch, calibrations and ArUco tag detection</description>
   <maintainer email="jeddiabdelbaki3@gmail.com">abok</maintainer>
   <license>Apache 2.0</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
   <buildtool_depend>ament_cmake_python</buildtool_depend>
 
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>myrobot_interfaces</exec_depend>
   <exec_depend>v4l2_camera</exec_depend>
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>

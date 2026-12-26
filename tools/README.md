@@ -8,7 +8,7 @@ Standalone scripts kept outside the ROS 2 runtime packages. Run them directly wi
 2. **Wheel Kinematics** — `calibrate_kinematics.py` (`wheel_radius`, `wheel_separation` in `config/robot.yaml`)
 3. **Navigator PID & Profiler** — `tune_navigation.py` (`/navigator_node` parameters)
 4. **Pose Check** — `odom_logger.py` (inspect `/odom` vs `/wheel/odom`)
-5. **Camera** — `calibrate_camera.py` (any camera in `src/myrobot_vision/config/cameras.yaml`)
+5. **Camera** — `calibrate_camera.py` (any camera in `src/myrobot_vision/config/cameras.yaml`), then `detect_tags.py`
 
 ## 1. Motor PID (`tune_arduino_pid.py`)
 
@@ -109,3 +109,24 @@ Every camera publishes `/camera/image_raw` and `/camera/camera_info` in `camera_
 **Raspberry Pi cameras** use the driver `camera_ros` (`sudo apt install ros-jazzy-camera-ros`). The Camera Module 3 also needs Raspberry Pi's own version of libcamera, which on Ubuntu must be built from source; see the [camera_ros instructions](https://github.com/christianrauch/camera_ros). Not tried on our robot yet.
 
 The camera pose in `camera.xacro` comes from the CAD: lens 117 mm in front of the axle, 328.5 mm above the floor, 29° down. Measure it again on the real robot.
+
+## 6. See the Tags (`detect_tags.py`)
+
+Checks that the camera finds the ArUco tags. It needs neither ROS nor a calibration:
+
+```bash
+python3 tools/detect_tags.py --save tags.png
+```
+
+It prints the tag numbers when they change, and `tags.png` is the newest picture with the tags drawn on it (red dot: the tag's own top left corner). `--images photo.jpg` looks at a photo instead.
+
+`src/myrobot_vision/config/tags.yaml` lists the tags of the 2027 rules: 20 to 23 on the table (100 mm) and 13 on every stone (80 mm). All other numbers are ignored.
+
+With ROS, `camera.launch.py` also starts `tag_detector_node` (switch it off with `detect_tags:=false`):
+
+```bash
+ros2 topic echo /vision/tags          # numbers and corners, one message per picture
+ros2 run rqt_image_view rqt_image_view /vision/tags_image
+```
+
+In drawn pictures with the camera at its CAD position, a table tag is found up to about 0.9 m away at 640x480 (USB camera, 530 px focal length assumed) and about 1.3 m with the Pi camera at 2304x1296. Expect a little less on the real table.

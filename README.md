@@ -29,8 +29,8 @@ Minimal, self-contained ROS 2 navigation stack for our Eurobot 2027 robot. No `r
 | `mission_runner_node` | `myrobot_control` | Optional: runs named-waypoint YAML missions via `/navigate_to_pose` |
 
 Other packages:
-- `myrobot_interfaces` — `NavigateToPose.action`, `ResetPose.srv`
-- `myrobot_vision` — launches any camera listed in `config/cameras.yaml` (`/camera/image_raw`, `/camera/camera_info`) with its own calibration; ArUco nodes later
+- `myrobot_interfaces` — `NavigateToPose.action`, `ResetPose.srv`, `Tag.msg`, `TagArray.msg`
+- `myrobot_vision` — launches any camera listed in `config/cameras.yaml` (`/camera/image_raw`, `/camera/camera_info`) with its own calibration, and finds the ArUco tags of the table and the stones (`tag_detector_node`, `config/tags.yaml` → `/vision/tags`)
 - `myrobot_description` — robot model made from the CAD: `robot_base_cad.xacro` (body, wheels, casters), `gripper_cad.xacro` (lift, vacuum head, side arms, Grail fork), camera frames (`camera.xacro`), STL meshes, RViz
 - `myrobot_bringup` — single launch file (`real_robot.launch.py`), node config (`config/robot.yaml`), YAML missions
 - `cad/robot_base/` — the final robot as a STEP file and a FreeCAD file, and the script that makes the robot model from it
