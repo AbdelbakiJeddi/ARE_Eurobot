@@ -103,32 +103,27 @@ static void test_feedback_matches_plugin_sscanf(void)
 
 static void test_control_math(void)
 {
-    printf("PI + feedforward, PID_v1 100 ms gating\n");
+    printf("PI + feedforward, PID computed every 20 ms\n");
     robot_t r;
     robot_init(&r, 0);
     robot_output_t out;
 
     send(&r, "L:5.000,R:-5.000\n", 0);
 
-    /* t=20: first control step. PID_v1 lastTime = boot-100 -> computes now.
-     * error 5: P = 15*5 = 75, I = Ki*0.1*5 = 10 -> 85
-     * FF = 32 + 7*5 = 67 -> 152 */
     robot_step(&r, 20, 0, 0, &out);
     CHECK(out.motors_updated);
-    CHECK_NEAR(out.left_motor_pwm, 152.0f, 1e-3f);
-    CHECK_NEAR(out.right_motor_pwm, -152.0f, 1e-3f);
+    CHECK_NEAR(out.left_motor_pwm, 144.0f, 1e-3f);
+    CHECK_NEAR(out.right_motor_pwm, -144.0f, 1e-3f);
 
-    /* t=40..100: PID output frozen (SampleTime 100 ms), FF unchanged */
     send(&r, "L:5.000,R:-5.000\n", 30);
     robot_step(&r, 40, 0, 0, &out);
-    CHECK_NEAR(out.left_motor_pwm, 152.0f, 1e-3f);
+    CHECK_NEAR(out.left_motor_pwm, 146.0f, 1e-3f);
 
-    /* t=120: second compute. I = 10 + 10 = 20 -> 75+20+67 = 162 */
     for (uint32_t t = 60; t <= 120; t += 20) {
         send(&r, "L:5.000,R:-5.000\n", t);
         robot_step(&r, t, 0, 0, &out);
     }
-    CHECK_NEAR(out.left_motor_pwm, 162.0f, 1e-3f);
+    CHECK_NEAR(out.left_motor_pwm, 154.0f, 1e-3f);
 
     /* PID output clamps at 150, total at 255 */
     send(&r, "L:40.0,R:0.0\n", 130);
@@ -227,8 +222,7 @@ static void test_integrator_reset_on_stop(void)
     /* restart slowly: no stale integral, PID runs this very step */
     send(&r, "L:1.000,R:1.000\n", t);
     robot_step(&r, t, -ticks, ticks, &out);
-    /* measured ~0 (no new ticks): P = 15*1, I = 2*1 -> 17, FF = 39 -> 56 */
-    CHECK_NEAR(out.left_motor_pwm, 56.0f, 0.5f);
+    CHECK_NEAR(out.left_motor_pwm, 54.4f, 0.1f);
 }
 
 static void test_antiwindup(void)

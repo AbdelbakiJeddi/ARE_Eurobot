@@ -1,17 +1,26 @@
 # STM32F407VG robot control firmware
 
 Port of `../robot_control/robot_control.ino` (Arduino) to STM32F407VG (STM32F4DISCOVERY).
-Same logic, same gains, same serial protocol: the `myrobot_hardware` `base_node` works unchanged.
-The Arduino firmware stays in `../robot_control/` and still works.
+Same logic and same serial protocol: the `myrobot_hardware` `base_node` works unchanged.
+It drives the two wheels through **two BTS7960 boards**, one per motor. The Arduino firmware in `../robot_control/` still drives one L298N.
 
 ## What is ported (1:1)
-- PI velocity loop: Arduino `PID_v1` ported to C (`pid_v1.c`), incl. its 100 ms SampleTime.
+- PI velocity loop: Arduino `PID_v1` ported to C (`pid_v1.c`), computed every 20 ms (the .ino computes every 100 ms).
 - Feedforward `kS*sign(v) + kV*v` per wheel, zero output when target is 0.
 - Encoders 900 ticks/rev, left inverted, velocity = Δticks/dt.
 - 50 Hz control, 50 Hz feedback, 500 ms command watchdog.
-- PWM 0..255 scale, 490 Hz (same as Uno pins 9/10, where kS/kV were measured).
+- PWM 0..255 scale, 490 Hz (`BOARD_PWM_FREQ_HZ`).
 
-Gains: `Core/Inc/config.h`.
+Gains: `Core/Inc/config.h`. **They were measured with the L298N.** The BTS7960 loses less voltage, so the same PWM turns the wheel faster: measure kS and kV again before trusting them.
+
+## How a wheel is driven
+| Wanted | Enable | Forward PWM (RPWM) | Backward PWM (LPWM) |
+|---|---|---|---|
+| Forward | on | 0..255 | 0 |
+| Backward | on | 0 | 0..255 |
+| Stop, watchdog, fault | off | 0 | 0 |
+
+With the enable off the wheel rolls freely, as it did with the L298N. With the enable on and both PWM at 0 it would brake; the firmware does not use that.
 
 ## Safety fixes on top of the .ino
 | Change | Why | Switch |
@@ -20,10 +29,10 @@ Gains: `Core/Inc/config.h`.
 | PID limits shrink so PID + feedforward ≤ 255 | integral wound up behind a saturated output | — |
 | Strict `L:<num>,R:<num>` parser, no `atof` | NaN/inf bricked the PID, truncated lines commanded 0 and fed the watchdog, `atof` pulled in `malloc` | — |
 | Over-long line dropped whole; targets clamped to ±20 rad/s (same as `max_wheel_vel` in `robot.yaml`) | merged/garbled lines | `MAX_TARGET_VEL` |
-| Fault handlers drive EN/IN pins low; IWDG resets after 100 ms stall | PWM is hardware: a CPU lock-up kept the motors driving | `BOARD_IWDG_TIMEOUT_MS` |
+| Fault handlers drive the enable and PWM pins low; IWDG resets after 100 ms stall | PWM is hardware: a CPU lock-up kept the motors driving | `BOARD_IWDG_TIMEOUT_MS` |
 | Serial TX never blocks, drops a line if the buffer is full | control loop must not stall | — |
 
-`PID_SAMPLE_TIME_MS` is now wired (still 100 ms, .ino default).
+`PID_SAMPLE_TIME_MS` is 20, so the speed is corrected 50 times per second. With 100 (the .ino default) a fast motor swings around the wanted speed. If a wheel buzzes, lower `VELOCITY_FILTER_ALPHA` to 0.3 first.
 
 ## Protocol (unchanged)
 | Direction | Line |
@@ -32,19 +41,21 @@ Gains: `Core/Inc/config.h`.
 | MCU → Pi (20 ms) | `L:<ticks>,<rad/s>,R:<ticks>,<rad/s>\n` |
 
 ## Wiring
-| Signal | STM32 pin | Arduino pin |
-|---|---|---|
-| L298N enA (right PWM) | PE9 (TIM1_CH1) | D10 |
-| L298N enB (left PWM) | PE11 (TIM1_CH2) | D9 |
-| IN1 / IN2 (right dir) | PE7 / PE8 | D7 / D8 |
-| IN3 / IN4 (left dir) | PE10 / PE12 | D6 / D5 |
-| Left encoder A / B | PA15 / PB3 (TIM2) | D2 / A1 |
-| Right encoder A / B | PB4 / PB5 (TIM3) | D3 / D4 |
-| Serial TX / RX | PA2 / PA3 (USART2, 115200) | USB |
-| GND | GND | GND |
+| Signal | STM32 pin |
+|---|---|
+| Right BTS7960: R_EN and L_EN, joined | PE7 |
+| Right BTS7960: RPWM / LPWM | PE9 / PE11 (TIM1_CH1 / CH2) |
+| Left BTS7960: R_EN and L_EN, joined | PE10 |
+| Left BTS7960: RPWM / LPWM | PE13 / PE14 (TIM1_CH3 / CH4) |
+| Left encoder A / B | PA15 / PB3 (TIM2) |
+| Right encoder A / B | PB4 / PB5 (TIM3) |
+| Serial TX / RX | PA2 / PA3 (USART2, 115200) |
+| GND | GND of both BTS7960, the encoders and the serial adapter |
 
 - Serial: PA2 → RX, PA3 → TX of a 3.3 V USB-TTL adapter (CP2102/CH340). Shows up as `/dev/ttyUSB0`, the port the plugin already uses.
-- **Add 10 kΩ pull-downs on L298N ENA/ENB.** During reset/boot (and after a watchdog reset) the STM32 pins float.
+- **Add a 10 kΩ pull-down on the enable line of each BTS7960** (PE7 and PE10). During reset/boot (and after a watchdog reset) the STM32 pins float.
+- BTS7960 power: B+ / B- to the 12 V battery through the emergency stop, M+ / M- to the motor. R_IS and L_IS stay unconnected.
+- BTS7960 VCC (logic): the STM32 gives 3.3 V signals, and the input chip on these modules differs between sellers. Check that the wheels turn reliably both ways before mounting the boards.
 - Encoder pins are 5 V tolerant, but powering the encoders at 3.3 V is safer.
 - LEDs: green blink = running, orange = command received, red = watchdog (no command for 500 ms).
 
@@ -65,9 +76,9 @@ STM32_Programmer_CLI -c port=SWD -w build/stm32f407_robot_control.bin 0x08000000
 ```bash
 tests/run_tests.sh
 ```
-Checks protocol format vs plugin `sscanf`, PI+FF math, PID_v1 100 ms gating, watchdog, 50 Hz timing, parser rejection (NaN/inf/truncated/merged), integrator reset, anti-windup.
+Checks protocol format vs plugin `sscanf`, PI+FF math, PID computed every 20 ms, watchdog, 50 Hz timing, parser rejection (NaN/inf/truncated/merged), integrator reset, anti-windup.
 
 ## First power-up checks
 1. Wheels off the ground.
 2. Spin each wheel forward by hand: ticks must increase. If not, flip `LEFT_ENC_SIGN` / `RIGHT_ENC_SIGN` in `config.h` or swap A/B.
-3. Send `L:2,R:2` lines: both wheels turn forward. If one turns backward, swap its motor wires.
+3. Send `L:2,R:2` lines: both wheels turn forward. If one turns backward, swap its motor wires. `python3 tools/check_wheels.py speed` does this step for you and stops a wheel that runs away.

@@ -1,8 +1,6 @@
 /*
  * Robot control configuration.
  *
- * Every value below is copied from firmware/robot_control/robot_control.ino
- * so the STM32F407VG port behaves exactly like the Arduino firmware.
  * Change gains here, not in the control code.
  */
 #ifndef CONFIG_H
@@ -36,11 +34,7 @@
 #define KD_R 0.0f
 #define PID_OUT_MIN (-150.0f)
 #define PID_OUT_MAX (150.0f)
-/* PID_v1 default SampleTime. The .ino never calls SetSampleTime(), so the
- * PID only recomputes every 100 ms even though the loop runs at 50 Hz.
- * Kept at 100 for .ino parity. Set 20u to compute every control step
- * (then consider VELOCITY_FILTER_ALPHA < 1: 1 tick of jitter = 0.35 rad/s). */
-#define PID_SAMPLE_TIME_MS 100u
+#define PID_SAMPLE_TIME_MS 20u
 
 /* Reset each wheel's PI integrator while its target is 0 (stop or watchdog).
  * The .ino keeps the integrator running, so a stale integral comes back on
