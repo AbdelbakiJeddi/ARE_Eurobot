@@ -103,6 +103,15 @@ class TestCameraInfoYaml(unittest.TestCase):
         self.assertEqual(data["image_width"], 640)
         self.assertEqual(data["camera_name"], "usb_camera")
 
+    def test_fisheye_empty_cells_skip_corners(self) -> None:
+        standard = calcam.empty_cells([], (1280, 960), lens="standard")
+        fisheye = calcam.empty_cells([], (1280, 960), lens="fisheye")
+        self.assertEqual(len(standard), 12)
+        self.assertEqual(len(fisheye), 8)
+        for corner in calcam.CORNERS:
+            self.assertIn(corner, standard)
+            self.assertNotIn(corner, fisheye)
+
 
 class TestCameraDescription(unittest.TestCase):
     def test_camera_frames_in_xacro(self) -> None:

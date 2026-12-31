@@ -13,18 +13,19 @@ from collections import Counter
 from pathlib import Path
 import sys
 
-from calibrate_camera import DEFAULT_CONFIG, DeviceSource, RosSource, _import_cv2
+TOOLS_DIR = str(Path(__file__).resolve().parent)
+if TOOLS_DIR not in sys.path:
+    sys.path.insert(0, TOOLS_DIR)
 
-from myrobot_vision.camera_config import CameraConfigError, load_camera
-from myrobot_vision.tag_detector import TagDetector, load_tags
+from calibrate_camera import DEFAULT_CONFIG, DeviceSource, RosSource, _import_cv2  # noqa: E402
 
-TAGS_FILE = DEFAULT_CONFIG.with_name("tags.yaml")
+from myrobot_vision.camera_config import CameraConfigError, load_camera  # noqa: E402
 
 
-def describe(tags) -> str:
-    counts = Counter((t.id, t.kind) for t in tags)
+def list_tags(tags, known: dict[int, str]) -> str:
+    counts = Counter(t.id for t in tags)
     return ", ".join(
-        f"{tag_id} {kind}" + (f" x{n}" if n > 1 else "") for (tag_id, kind), n in sorted(counts.items())
+        f"{tag_id} {known[tag_id]}" + (f" x{n}" if n > 1 else "") for tag_id, n in sorted(counts.items())
     ) or "no tag"
 
 
@@ -39,13 +40,16 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--save works with one picture")
 
     cv2 = _import_cv2()
-    detector = TagDetector(load_tags(TAGS_FILE))
+    from myrobot_vision.tags import KNOWN, TagDetector, draw
+
+    detector = TagDetector()
 
     def look(frame) -> str:
-        tags = detector.detect(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY))
-        if args.save and not cv2.imwrite(args.save, detector.draw(frame, tags)):
+        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        tags = detector.detect(gray)
+        if args.save and not cv2.imwrite(args.save, draw(gray, tags)):
             raise SystemExit(f"Cannot write {args.save}")
-        return describe(tags)
+        return list_tags(tags, KNOWN)
 
     if args.images:
         for name in args.images:

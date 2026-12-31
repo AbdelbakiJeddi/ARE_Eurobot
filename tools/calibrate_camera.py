@@ -30,6 +30,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "src" / "myrobot_vision"))
 
 from myrobot_vision.camera_config import (  # noqa: E402
+    LENS_MODELS,
     Camera,
     CameraConfigError,
     calibration_path,
@@ -40,13 +41,6 @@ from myrobot_vision.images import ros_image_to_bgr  # noqa: E402
 DEFAULT_CONFIG = REPO_ROOT / "src" / "myrobot_vision" / "config" / "cameras.yaml"
 IMAGE_TOPIC = "/camera/image_raw"
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff"}
-
-# lens in cameras.yaml: (ROS distortion model, number of coefficients)
-LENS_MODELS = {
-    "standard": ("plumb_bob", 5),
-    "wide": ("rational_polynomial", 8),
-    "fisheye": ("equidistant", 4),
-}
 
 # What a trustworthy calibration needs
 MAX_RMS = 1.0          # px
@@ -101,7 +95,7 @@ def render_camera_info_yaml(
     k = [float(v) for row in calib.camera_matrix for v in row]
     fx, fy = k[0], k[4]
     cx, cy = k[2], k[5]
-    d = ",".join(_fmt(v) for v in distortion)
+    d = ", ".join(_fmt(v) for v in distortion)
     k_data = ", ".join(_fmt(v) for v in k)
     p_data = ", ".join(
         _fmt(v) for v in [fx, 0.0, cx, 0.0, 0.0, fy, cy, 0.0, 0.0, 0.0, 1.0, 0.0]
@@ -313,14 +307,19 @@ def is_new_view(corners: np.ndarray, previous: list[np.ndarray], image_width: in
     )
 
 
-def empty_cells(corners_views: list[np.ndarray], image_size: tuple[int, int]) -> list[str]:
+def empty_cells(
+    corners_views: list[np.ndarray], image_size: tuple[int, int], lens: str = "standard"
+) -> list[str]:
     """Names of the parts of the picture (4 columns, 3 rows) where the board has never been."""
     seen = np.zeros((3, 4), bool)
     if corners_views:
         points = np.concatenate([c.reshape(-1, 2) for c in corners_views])
         seen[np.searchsorted(ROW_EDGES, points[:, 1] / image_size[1]),
              np.searchsorted(COL_EDGES, points[:, 0] / image_size[0])] = True
-    return [f"{ROW_NAMES[r]} {COL_NAMES[c]}" for r in range(3) for c in range(4) if not seen[r, c]]
+    cells = [f"{ROW_NAMES[r]} {COL_NAMES[c]}" for r in range(3) for c in range(4) if not seen[r, c]]
+    if lens == "fisheye":  # its picture is often round, with black corners
+        cells = [m for m in cells if m not in CORNERS]
+    return cells
 
 
 def find_problems(calib: CameraCalibration, corners_views: list[np.ndarray]) -> list[str]:
@@ -330,9 +329,7 @@ def find_problems(calib: CameraCalibration, corners_views: list[np.ndarray]) -> 
         problems.append(
             f"error is {calib.rms:.2f} px, more than {MAX_RMS:g}: use sharp pictures and a flat "
             f"board, or try another lens type in cameras.yaml (now: {calib.lens})")
-    missing = empty_cells(corners_views, (calib.image_width, calib.image_height))
-    if calib.lens == "fisheye":  # its picture is often round, with black corners
-        missing = [m for m in missing if m not in CORNERS]
+    missing = empty_cells(corners_views, (calib.image_width, calib.image_height), lens=calib.lens)
     if len(missing) > 12 - MIN_CELLS:
         problems.append(f"the board was never seen at: {', '.join(missing)}")
     tilted = sum(t >= MIN_TILT for t in calib.tilts)
@@ -491,7 +488,7 @@ def _capture_live(args, camera: Camera, detector: BoardDetector) -> list[np.ndar
                     _save_frame(cv2, save_dir, frame, count)
                     last_capture = now
                     count = len(corners_views)
-                    missing = empty_cells(corners_views, camera.image_size)
+                    missing = empty_cells(corners_views, camera.image_size, lens=camera.lens)
                     print(f"Captured view {count}/{args.samples}. "
                           + (f"Not seen yet at: {', '.join(missing)}" if missing
                              else "Whole picture covered; keep tilting the board."))

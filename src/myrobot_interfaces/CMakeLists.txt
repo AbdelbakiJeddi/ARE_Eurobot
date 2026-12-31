@@ -9,8 +9,7 @@ find_package(std_msgs REQUIRED)
 
 rosidl_generate_interfaces(${PROJECT_NAME}
   "action/NavigateToPose.action"
-  "msg/Tag.msg"
-  "msg/TagArray.msg"
+  "srv/MeasureWall.srv"
   "srv/ResetPose.srv"
   DEPENDENCIES geometry_msgs action_msgs std_msgs
 )

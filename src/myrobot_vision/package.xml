@@ -3,7 +3,7 @@
 <package format="3">
   <name>myrobot_vision</name>
   <version>0.0.0</version>
-  <description>Camera list, camera launch, calibrations and ArUco tag detection</description>
+  <description>Camera list, camera launch, calibrations, ArUco tags and stone measuring</description>
   <maintainer email="jeddiabdelbaki3@gmail.com">abok</maintainer>
   <license>Apache 2.0</license>
 
@@ -13,6 +13,7 @@
   <exec_depend>rclpy</exec_depend>
   <exec_depend>sensor_msgs</exec_depend>
   <exec_depend>myrobot_interfaces</exec_depend>
+  <exec_depend>tf2_ros_py</exec_depend>
   <exec_depend>v4l2_camera</exec_depend>
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>

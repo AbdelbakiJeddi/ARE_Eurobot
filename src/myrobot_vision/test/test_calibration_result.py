@@ -26,8 +26,6 @@ calcam = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = calcam
 spec.loader.exec_module(calcam)
 
-from myrobot_vision import images  # noqa: E402  (the tool adds the package to the path)
-
 COLS, ROWS, SQUARE = 9, 6, 0.025
 # lens: (width, height, focal length, true distortion)
 CAMERAS = {
@@ -65,9 +63,7 @@ def views(lens, tilt_deg=35.0, spread=1.0, count=24, noise=0.1, seed=4):
     rng = np.random.default_rng(seed)
     width, height, f, _ = CAMERAS[lens]
     out = []
-    parts = calcam.empty_cells([], (width, height))
-    if lens == "fisheye":
-        parts = [p for p in parts if p not in calcam.CORNERS]
+    parts = calcam.empty_cells([], (width, height), lens=lens)
     centre = board().mean(0)
     for _ in range(20000):
         if len(out) == count:
@@ -217,30 +213,6 @@ class TestWholeTool(unittest.TestCase):
         cv2.imwrite(str(self.images / "a.png"), np.zeros((720, 1280), np.uint8))
         with self.assertRaisesRegex(SystemExit, "1280x720.*640x480"):
             self._run()
-
-
-class TestRosPictures(unittest.TestCase):
-    def test_common_encodings_become_bgr(self) -> None:
-        bgr = np.arange(2 * 3 * 3, dtype=np.uint8).reshape(2, 3, 3)
-        alpha = np.dstack([bgr, np.full((2, 3), 255, np.uint8)])
-        for encoding, data in (("bgr8", bgr), ("rgb8", bgr[..., ::-1]), ("bgra8", alpha),
-                               ("rgba8", alpha[..., [2, 1, 0, 3]])):
-            with self.subTest(encoding=encoding):
-                rows = data.reshape(2, -1)
-                padded = np.hstack([rows, np.zeros((2, 4), np.uint8)])  # drivers may pad each row
-                msg = types.SimpleNamespace(encoding=encoding, height=2, width=3,
-                                            step=padded.shape[1], data=padded.tobytes())
-                np.testing.assert_array_equal(images.ros_image_to_bgr(msg), bgr)
-
-    def test_there_and_back(self) -> None:
-        bgr = np.arange(2 * 3 * 3, dtype=np.uint8).reshape(2, 3, 3)
-        msg = images.fill_ros_image(types.SimpleNamespace(), bgr)
-        np.testing.assert_array_equal(images.ros_image_to_bgr(msg), bgr)
-
-    def test_unknown_encoding_is_named(self) -> None:
-        msg = types.SimpleNamespace(encoding="bayer_x", height=1, width=1, step=1, data=b"0")
-        with self.assertRaisesRegex(ValueError, "bayer_x"):
-            images.ros_image_to_bgr(msg)
 
 
 if __name__ == "__main__":

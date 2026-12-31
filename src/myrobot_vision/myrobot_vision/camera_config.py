@@ -9,7 +9,13 @@ import yaml
 
 FRAME_ID = "camera_optical_frame"
 DRIVERS = ("v4l2", "libcamera")
-LENSES = ("standard", "wide", "fisheye")
+# lens in cameras.yaml: (ROS distortion model, number of coefficients)
+LENS_MODELS = {
+    "standard": ("plumb_bob", 5),
+    "wide": ("rational_polynomial", 8),
+    "fisheye": ("equidistant", 4),
+}
+LENSES = tuple(LENS_MODELS)
 
 
 class CameraConfigError(ValueError):

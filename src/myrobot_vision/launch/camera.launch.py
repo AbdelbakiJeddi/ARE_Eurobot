@@ -1,4 +1,4 @@
-"""Launch any camera from config/cameras.yaml, and the ArUco tag detector."""
+"""Launch any camera from config/cameras.yaml, and the node that measures the stones."""
 
 import os
 
@@ -47,16 +47,16 @@ def generate_launch_description():
             description="Camera name from cameras.yaml (empty: the active one).",
         ),
         DeclareLaunchArgument(
-            "detect_tags",
+            "vision",
             default_value="true",
-            description="Also look for ArUco tags (/vision/tags).",
+            description="Also provide the stone-measuring service (/vision/measure_wall).",
         ),
         OpaqueFunction(function=_start_camera),
         Node(
             package="myrobot_vision",
-            executable="tag_detector_node.py",
-            name="tag_detector_node",
-            condition=IfCondition(LaunchConfiguration("detect_tags")),
+            executable="vision_node.py",
+            name="vision_node",
+            condition=IfCondition(LaunchConfiguration("vision")),
             output="screen",
         ),
     ])
