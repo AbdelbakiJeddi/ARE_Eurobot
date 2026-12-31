@@ -2,8 +2,8 @@ base_node:
   ros__parameters:
     port: "/dev/ttyUSB0"
     baud: 115200
-    wheel_radius: 0.0425
-    wheel_separation: 0.260
+    wheel_radius: 0.033
+    wheel_separation: 0.264
     ticks_per_rev: 900.0
     max_linear_vel: 2.0
     max_angular_vel: 5.0
@@ -41,3 +41,11 @@ mission_runner_node:
     mission_file: ""
     auto_start: false
     server_timeout: 20.0
+    standoff: 0.335
+    reach: 0.160
+    side_tol: 0.010
+    yaw_tol: 0.035
+    max_distance: 1.0
+    max_yaw: 0.785
+    touch_speed: 0.05
+    stop_tol: 0.005

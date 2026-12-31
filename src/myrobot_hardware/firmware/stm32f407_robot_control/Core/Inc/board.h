@@ -1,19 +1,3 @@
-/*
- * STM32F407VG board layer (STM32F4DISCOVERY pinout, 8 MHz HSE).
- *
- *  Function            Pin    Peripheral        .ino equivalent
- *  ------------------  -----  ----------------  ---------------
- *  Right motor PWM     PE9    TIM1_CH1          L298N enA (D10)
- *  Left  motor PWM     PE11   TIM1_CH2          L298N enB (D9)
- *  Right IN1 / IN2     PE7 / PE8   GPIO         D7 / D8
- *  Left  IN3 / IN4     PE10 / PE12 GPIO         D6 / D5
- *  Left  encoder A/B   PA15 / PB3  TIM2 enc     D2 / A1
- *  Right encoder A/B   PB4  / PB5  TIM3 enc     D3 / D4
- *  Serial TX / RX      PA2  / PA3  USART2       USB serial
- *  LED green  PD12     heartbeat
- *  LED orange PD13     command received
- *  LED red    PD14     watchdog tripped (no command for 500 ms)
- */
 #ifndef BOARD_H
 #define BOARD_H
 
@@ -21,8 +5,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* PWM frequency. The Arduino Uno runs pins 9/10 at ~490 Hz and the
- * feedforward gains (kS, kV) were measured at that frequency, so keep it. */
 #define BOARD_PWM_FREQ_HZ 490u
 
 /* Hardware watchdog: MCU resets if the main loop stalls this long. */

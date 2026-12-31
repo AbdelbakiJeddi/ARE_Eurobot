@@ -1,6 +1,7 @@
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
 from launch.conditions import IfCondition
+from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import Command, LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
@@ -33,6 +34,20 @@ def generate_launch_description():
         description="Launch navigator_node.",
     )
 
+    launch_camera = LaunchConfiguration("launch_camera")
+    launch_camera_arg = DeclareLaunchArgument(
+        "launch_camera",
+        default_value="false",
+        description="Launch the camera (myrobot_vision).",
+    )
+
+    camera = LaunchConfiguration("camera")
+    camera_arg = DeclareLaunchArgument(
+        "camera",
+        default_value="",
+        description="Camera name from myrobot_vision/config/cameras.yaml (empty: the active one).",
+    )
+
     launch_mission = LaunchConfiguration("launch_mission")
     launch_mission_arg = DeclareLaunchArgument(
         "launch_mission",
@@ -59,6 +74,18 @@ def generate_launch_description():
     ])
     robot_description = ParameterValue(
         Command(["xacro ", urdf_path]), value_type=str
+    )
+
+    camera_launch = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            PathJoinSubstitution([
+                FindPackageShare("myrobot_vision"),
+                "launch",
+                "camera.launch.py",
+            ])
+        ),
+        launch_arguments={"camera": camera}.items(),
+        condition=IfCondition(launch_camera),
     )
 
     robot_state_publisher = Node(
@@ -128,8 +155,11 @@ def generate_launch_description():
         use_sim_time_arg,
         params_file_arg,
         launch_navigation_arg,
+        launch_camera_arg,
+        camera_arg,
         launch_mission_arg,
         mission_file_arg,
+        camera_launch,
         robot_state_publisher,
         base_node,
         imu_node,

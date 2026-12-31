@@ -1,7 +1,5 @@
 #include "board.h"
 
-#include <stdlib.h>
-
 #include "config.h"
 #include "stm32f4xx_hal.h"
 
@@ -48,11 +46,16 @@ static void clock_init(void)
 
 /* ================= GPIO ================= */
 
-#define IN1_PIN GPIO_PIN_7  /* right */
-#define IN2_PIN GPIO_PIN_8  /* right */
-#define IN3_PIN GPIO_PIN_10 /* left */
-#define IN4_PIN GPIO_PIN_12 /* left */
-#define DIR_PORT GPIOE
+#define MOTOR_PORT GPIOE
+#define RIGHT_EN_PIN GPIO_PIN_7
+#define LEFT_EN_PIN GPIO_PIN_10
+#define EN_PINS (RIGHT_EN_PIN | LEFT_EN_PIN)
+#define PWM_PINS (GPIO_PIN_9 | GPIO_PIN_11 | GPIO_PIN_13 | GPIO_PIN_14)
+
+#define RIGHT_FORWARD_CHANNEL TIM_CHANNEL_1
+#define RIGHT_BACKWARD_CHANNEL TIM_CHANNEL_2
+#define LEFT_FORWARD_CHANNEL TIM_CHANNEL_3
+#define LEFT_BACKWARD_CHANNEL TIM_CHANNEL_4
 
 #define LED_PORT GPIOD
 #define LED_GREEN GPIO_PIN_12
@@ -67,19 +70,17 @@ static void gpio_init(void)
     __HAL_RCC_GPIOD_CLK_ENABLE();
     __HAL_RCC_GPIOE_CLK_ENABLE();
 
-    HAL_GPIO_WritePin(DIR_PORT, IN1_PIN | IN2_PIN | IN3_PIN | IN4_PIN, GPIO_PIN_RESET);
-    g.Pin = IN1_PIN | IN2_PIN | IN3_PIN | IN4_PIN;
+    HAL_GPIO_WritePin(MOTOR_PORT, EN_PINS, GPIO_PIN_RESET);
+    g.Pin = EN_PINS;
     g.Mode = GPIO_MODE_OUTPUT_PP;
     g.Pull = GPIO_NOPULL;
     g.Speed = GPIO_SPEED_FREQ_LOW;
-    HAL_GPIO_Init(DIR_PORT, &g);
+    HAL_GPIO_Init(MOTOR_PORT, &g);
 
     HAL_GPIO_WritePin(LED_PORT, LED_GREEN | LED_ORANGE | LED_RED, GPIO_PIN_RESET);
     g.Pin = LED_GREEN | LED_ORANGE | LED_RED;
     HAL_GPIO_Init(LED_PORT, &g);
 }
-
-/* ================= PWM: TIM1 CH1 (PE9, enA) / CH2 (PE11, enB) ================= */
 
 static uint32_t pwm_period; /* ARR + 1 */
 
@@ -90,12 +91,12 @@ static void pwm_init(void)
     TIM_BreakDeadTimeConfigTypeDef bdt = {0};
 
     __HAL_RCC_TIM1_CLK_ENABLE();
-    g.Pin = GPIO_PIN_9 | GPIO_PIN_11;
+    g.Pin = PWM_PINS;
     g.Mode = GPIO_MODE_AF_PP;
     g.Pull = GPIO_NOPULL;
     g.Speed = GPIO_SPEED_FREQ_HIGH;
     g.Alternate = GPIO_AF1_TIM1;
-    HAL_GPIO_Init(GPIOE, &g);
+    HAL_GPIO_Init(MOTOR_PORT, &g);
 
     /* TIM1 on APB2: 168 MHz. Prescale to 1 MHz, then ARR sets frequency. */
     uint32_t tim_clk = 2u * HAL_RCC_GetPCLK2Freq();
@@ -117,8 +118,11 @@ static void pwm_init(void)
     oc.OCFastMode = TIM_OCFAST_DISABLE;
     oc.OCIdleState = TIM_OCIDLESTATE_RESET;
     oc.OCNIdleState = TIM_OCNIDLESTATE_RESET;
-    if (HAL_TIM_PWM_ConfigChannel(&htim_pwm, &oc, TIM_CHANNEL_1) != HAL_OK) error_handler();
-    if (HAL_TIM_PWM_ConfigChannel(&htim_pwm, &oc, TIM_CHANNEL_2) != HAL_OK) error_handler();
+    const uint32_t channels[] = {RIGHT_FORWARD_CHANNEL, RIGHT_BACKWARD_CHANNEL,
+                                 LEFT_FORWARD_CHANNEL, LEFT_BACKWARD_CHANNEL};
+    for (size_t i = 0; i < 4u; ++i) {
+        if (HAL_TIM_PWM_ConfigChannel(&htim_pwm, &oc, channels[i]) != HAL_OK) error_handler();
+    }
 
     bdt.OffStateRunMode = TIM_OSSR_DISABLE;
     bdt.OffStateIDLEMode = TIM_OSSI_DISABLE;
@@ -129,8 +133,9 @@ static void pwm_init(void)
     bdt.AutomaticOutput = TIM_AUTOMATICOUTPUT_DISABLE;
     if (HAL_TIMEx_ConfigBreakDeadTime(&htim_pwm, &bdt) != HAL_OK) error_handler();
 
-    HAL_TIM_PWM_Start(&htim_pwm, TIM_CHANNEL_1);
-    HAL_TIM_PWM_Start(&htim_pwm, TIM_CHANNEL_2);
+    for (size_t i = 0; i < 4u; ++i) {
+        if (HAL_TIM_PWM_Start(&htim_pwm, channels[i]) != HAL_OK) error_handler();
+    }
 }
 
 /* analogWrite(pin, 0..255) */
@@ -142,34 +147,28 @@ static void analog_write(uint32_t channel, int value)
     __HAL_TIM_SET_COMPARE(&htim_pwm, channel, ccr);
 }
 
+static void drive_motor(uint32_t enable_pin, uint32_t forward, uint32_t backward, float pwm)
+{
+    int value = (int)pwm;
+    analog_write(forward, value > 0 ? value : 0);
+    analog_write(backward, value < 0 ? -value : 0);
+    HAL_GPIO_WritePin(MOTOR_PORT, (uint16_t)enable_pin, value ? GPIO_PIN_SET : GPIO_PIN_RESET);
+}
+
 void board_set_right_motor(float pwm)
 {
-    if (pwm >= 0) {
-        HAL_GPIO_WritePin(DIR_PORT, IN1_PIN, GPIO_PIN_SET);
-        HAL_GPIO_WritePin(DIR_PORT, IN2_PIN, GPIO_PIN_RESET);
-    } else {
-        HAL_GPIO_WritePin(DIR_PORT, IN1_PIN, GPIO_PIN_RESET);
-        HAL_GPIO_WritePin(DIR_PORT, IN2_PIN, GPIO_PIN_SET);
-    }
-    analog_write(TIM_CHANNEL_1, abs((int)pwm));
+    drive_motor(RIGHT_EN_PIN, RIGHT_FORWARD_CHANNEL, RIGHT_BACKWARD_CHANNEL, pwm);
 }
 
 void board_set_left_motor(float pwm)
 {
-    if (pwm >= 0) {
-        HAL_GPIO_WritePin(DIR_PORT, IN3_PIN, GPIO_PIN_SET);
-        HAL_GPIO_WritePin(DIR_PORT, IN4_PIN, GPIO_PIN_RESET);
-    } else {
-        HAL_GPIO_WritePin(DIR_PORT, IN3_PIN, GPIO_PIN_RESET);
-        HAL_GPIO_WritePin(DIR_PORT, IN4_PIN, GPIO_PIN_SET);
-    }
-    analog_write(TIM_CHANNEL_2, abs((int)pwm));
+    drive_motor(LEFT_EN_PIN, LEFT_FORWARD_CHANNEL, LEFT_BACKWARD_CHANNEL, pwm);
 }
 
 void board_stop_motors(void)
 {
-    analog_write(TIM_CHANNEL_1, 0);
-    analog_write(TIM_CHANNEL_2, 0);
+    board_set_right_motor(0.0f);
+    board_set_left_motor(0.0f);
 }
 
 /* ================= Encoders: TIM2 (left), TIM3 (right), 4x quadrature ================= */
@@ -323,19 +322,18 @@ size_t board_serial_write(const char *data, size_t len)
 
 /* ================= fail-safe ================= */
 
-/* Register-only, safe from any fault handler. Drives EN (PE9/PE11) and
- * IN1..IN4 low as plain GPIO so the L298N is off even if TIM1 is broken.
- * (Clearing TIM1 MOE instead would leave EN floating.) */
 void board_emergency_stop(void)
 {
-    const uint32_t en = GPIO_PIN_9 | GPIO_PIN_11;
-    const uint32_t dir = IN1_PIN | IN2_PIN | IN3_PIN | IN4_PIN;
+    MOTOR_PORT->BSRR = (uint32_t)(EN_PINS | PWM_PINS) << 16;
     TIM1->CCR1 = 0;
     TIM1->CCR2 = 0;
-    GPIOE->BSRR = (en | dir) << 16; /* output data low */
-    /* PE9, PE11 -> general purpose output (MODER = 01) */
-    GPIOE->MODER = (GPIOE->MODER & ~((3u << (9 * 2)) | (3u << (11 * 2)))) |
-                   (1u << (9 * 2)) | (1u << (11 * 2));
+    TIM1->CCR3 = 0;
+    TIM1->CCR4 = 0;
+    for (uint32_t pin = 0; pin < 16u; ++pin) {
+        if (PWM_PINS & (1u << pin)) {
+            MOTOR_PORT->MODER = (MOTOR_PORT->MODER & ~(3u << (pin * 2u))) | (1u << (pin * 2u));
+        }
+    }
 }
 
 void board_watchdog_start(void)

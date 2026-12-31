@@ -1,0 +1,29 @@
+# All cameras of the robot. To change camera: edit `active`, or start with camera:=<name>.
+# To add one: copy a block, give it a new name, then calibrate it (tools/README.md, section 5).
+#
+#   driver      v4l2 (USB cameras) or libcamera (Raspberry Pi cameras, needs the camera_ros package)
+#   device      v4l2: /dev/videoN. libcamera: camera number or name
+#   image_size  [width, height]. Each size needs its own calibration
+#   lens        standard, wide (about 90 degrees or more) or fisheye. If calibration is poor, try the next one
+#   params      other settings of the ROS driver (optional)
+#   controls    settings of the camera itself (optional). Turn autofocus OFF: focus changes the calibration.
+#               USB names: v4l2-ctl -d /dev/video0 --list-ctrls
+
+active: usb_camera
+
+cameras:
+  usb_camera:
+    driver: v4l2
+    device: /dev/video0
+    image_size: [640, 480]      # sizes it can do: v4l2-ctl -d /dev/video0 --list-formats-ext
+    params: {pixel_format: YUYV, output_encoding: rgb8}
+    # controls: {focus_automatic_continuous: false, focus_absolute: 0}   # only if it has autofocus
+
+  # The camera the CAD bracket is made for. Not tried on the robot yet.
+  pi_camera3_wide:
+    driver: libcamera
+    device: 0
+    image_size: [2304, 1296]
+    lens: wide
+    params: {format: RGB888, sensor_mode: "2304:1296"}   # this mode uses the whole sensor
+    controls: {AfMode: 0, LensPosition: 2.0}             # focus fixed at 1 / 2.0 = 0.5 m

@@ -16,6 +16,7 @@ class MissionStep:
     yaw: float
     hold: float = 0.0
     task: str | None = None
+    backward: bool = False
 
 
 @dataclass(frozen=True)
@@ -83,11 +84,17 @@ def load_mission_from_dict(data: dict) -> Mission:
         if hold < 0.0:
             raise ValueError(f"Step {idx} hold must be >= 0, got {hold}")
 
+        backward = item.get("backward", False)
+        if not isinstance(backward, bool):
+            raise ValueError(f"Step {idx} backward must be true or false, got {backward!r}")
+
         raw_task = item.get("task")
         task = str(raw_task) if raw_task is not None else None
 
         steps.append(
-            MissionStep(name=step_name, x=x, y=y, yaw=yaw, hold=hold, task=task)
+            MissionStep(
+                name=step_name, x=x, y=y, yaw=yaw, hold=hold, task=task, backward=backward
+            )
         )
 
     return Mission(name=mission_name, steps=steps, points=points)

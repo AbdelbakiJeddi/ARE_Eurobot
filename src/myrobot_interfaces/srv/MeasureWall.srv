@@ -1,0 +1,11 @@
+# Measure the nearest stones in front of the robot from the newest camera picture.
+---
+bool success             # true when the camera picture was measured (stones=0 means none seen)
+string message           # short summary, or the reason when success is false
+std_msgs/Header header   # time of the picture; positions are in base_footprint
+uint8 stones             # lying stones seen on top of each other, 3 = full wall, 0 = no stone seen
+bool standing            # true: one stone standing on its end
+# Middle of the face towards the robot [m] (x forward, y left). 0 when no stone was seen
+float32 x
+float32 y
+float32 yaw              # turn needed to face it squarely [rad], left is positive

@@ -102,6 +102,105 @@ class TestSimulatedGoals(unittest.TestCase):
             self.assertLessEqual(before - after, limit + 1e-9)
 
 
+class WallAhead(SimRobot):
+    def __init__(self, wall_x, **kwargs) -> None:
+        super().__init__(**kwargs)
+        self.wall_x = wall_x
+
+    def _wheel_step(self, speed, target):
+        return 0.0 if self.x >= self.wall_x else super()._wheel_step(speed, target)
+
+
+class LateOdometry(SimRobot):
+    def step(self, *args) -> None:
+        before = (self.v_meas, self.yaw_rate)
+        super().step(*args)
+        self.now = (self.v_meas, self.yaw_rate)
+        self.v_meas, self.yaw_rate = getattr(self, "last", before)
+        self.last = self.now
+
+
+class TestBlocked(unittest.TestCase):
+    def test_wall_in_the_way_is_noticed_quickly(self) -> None:
+        robot = WallAhead(0.5, lag=LAG)
+        hits = []
+        res = run_goal(
+            NavFSM(), robot, (1.0, 0.0, 0.0),
+            on_tick=lambda i, r: hits.append(i * DT) if r.x >= r.wall_x else None,
+        )
+        self.assertIs(res.status, StepStatus.BLOCKED)
+        self.assertEqual(res.message, "Blocked in DRIVE")
+        self.assertLess(res.time - hits[0], 0.5)
+
+    def test_blocked_turn_is_noticed_quickly(self) -> None:
+        res = run_goal(NavFSM(), ScriptedRobot(yaw=1.5), (1.0, 0.0, 0.0))
+        self.assertIs(res.status, StepStatus.BLOCKED)
+        self.assertLess(res.time, 0.5)
+
+    def test_slow_touch_is_never_called_blocked(self) -> None:
+        config = NavConfig(progress_timeout=2.0).for_goal(v_max=0.05)
+        res = run_goal(NavFSM(config), WallAhead(0.1, lag=LAG), (0.2, 0.0, 0.0))
+        self.assertIs(res.status, StepStatus.ABORTED)
+
+    def test_no_false_alarm_with_slow_motors_and_late_odometry(self) -> None:
+        for lag in (0.0, LAG, 0.25):
+            for a_max in (0.2, 0.4, 1.0):
+                for name, (start, goal, kick) in SCENARIOS.items():
+                    with self.subTest(lag=lag, a_max=a_max, scenario=name):
+                        res = run_goal(
+                            NavFSM(NavConfig(a_max=a_max)), LateOdometry(lag=lag), goal,
+                            heading_kick=kick, start=start,
+                        )
+                        self.assertTrue(res.arrived, res.message)
+
+
+class TestBackward(unittest.TestCase):
+    def test_drives_back_without_turning_around(self) -> None:
+        robot = SimRobot(lag=LAG)
+        yaws = []
+        res = run_goal(
+            NavFSM(), robot, (-0.4, 0.05, 0.0), backward=True,
+            on_tick=lambda _i, r: yaws.append(abs(r.yaw)),
+        )
+        self.assertTrue(res.arrived, res.message)
+        self.assertLess(max(yaws), 0.2)
+        self.assertLess(res.position_error, NavConfig().pos_tol)
+        self.assertLessEqual(max(v for state, v, _ in res.trace if state == "DRIVE"), 0.0)
+
+    def test_bump_while_driving_back(self) -> None:
+        res = run_goal(
+            NavFSM(), SimRobot(lag=LAG), (-1.0, 0.0, 0.0), backward=True, heading_kick=(2.0, 0.44)
+        )
+        self.assertTrue(res.arrived, res.message)
+        self.assertIn("BRAKE", res.sequence)
+
+
+class TestNearlyThere(unittest.TestCase):
+    def first_time(self, goal):
+        fsm, robot, t = NavFSM(), SimRobot(lag=LAG), 0.0
+        fsm.start(*goal, now_sec=0.0, current_x=0.0, current_y=0.0)
+        early = None
+        while True:
+            out = tick(fsm, robot, t)
+            if out.status is not StepStatus.RUNNING:
+                self.assertIs(out.status, StepStatus.SUCCEEDED)
+                return early, t
+            if out.nearly_there and early is None:
+                early = t
+                self.assertLess(out.distance_remaining, 0.06)
+            robot.step(out.v, out.w)
+            t += DT
+
+    def test_said_shortly_before_the_end(self) -> None:
+        early, end = self.first_time((1.0, 0.0, 0.0))
+        self.assertGreater(end - early, 0.4)
+        self.assertLess(end - early, 2.5)
+
+    def test_waits_for_a_long_final_turn(self) -> None:
+        early, end = self.first_time((1.0, 0.0, math.pi / 2))
+        self.assertLess(end - early, 1.0)
+
+
 class TestScriptedStates(unittest.TestCase):
     def test_turn_command_is_proportional_with_a_floor(self) -> None:
         fsm = NavFSM()
@@ -122,7 +221,7 @@ class TestScriptedStates(unittest.TestCase):
         self.assertEqual(fsm.state, NavState.IDLE)
 
     def test_turn_that_never_happens_times_out(self) -> None:
-        fsm = NavFSM(NavConfig(max_state_time=0.3))
+        fsm = NavFSM(NavConfig(max_state_time=0.3, blocked_time=9.0))
         robot = ScriptedRobot(yaw=math.pi)
         fsm.start(1.0, 0.0, 0.0, now_sec=0.0, current_x=0.0, current_y=0.0)
         outs = run_ticks(fsm, robot, 20)
@@ -132,7 +231,7 @@ class TestScriptedStates(unittest.TestCase):
         self.assertEqual(fsm.state, NavState.IDLE)
 
     def test_no_progress_aborts(self) -> None:
-        fsm = NavFSM(NavConfig(progress_timeout=0.3))
+        fsm = NavFSM(NavConfig(progress_timeout=0.3, blocked_time=9.0))
         robot = ScriptedRobot()
         fsm.start(1.0, 0.0, 0.0, now_sec=0.0, current_x=0.0, current_y=0.0)
         outs = run_ticks(fsm, robot, 60)

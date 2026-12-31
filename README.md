@@ -3,8 +3,11 @@
 Minimal, self-contained ROS 2 navigation stack for our Eurobot 2027 robot. No `ros2_control`, no `robot_localization`, no spawner chains — just **4 core nodes** with pure-Python logic separated from thin ROS wrappers.
 
 - **Platform:** Raspberry Pi 5, Ubuntu 24.04, ROS 2 Jazzy
-- **Motor controller:** Arduino Uno or STM32F407VG (same serial protocol)
-- **Sensors:** 2x JGB37-520 Hall encoders, MPU6050 IMU
+- **Robot:** 66 mm drive wheels 264 mm apart, four ball casters, a vacuum head on a lift, two side arms, Grail fork ([CAD and frames](cad/robot_base/README.md))
+- **Motor controller:** STM32F407VG with two BTS7960 drivers, wheels only (the older Arduino Uno firmware with one L298N speaks the same serial protocol)
+- **Sensors:** 2x JGB37-520 Hall encoders, MPU6050 IMU, USB (UVC) camera (intrinsics pending calibration)
+
+**Working on this repo?** Read [AGENTS.md](AGENTS.md) first. It has the team rules, for people and for AI agents.
 
 ## Runtime Nodes
 
@@ -21,17 +24,19 @@ Minimal, self-contained ROS 2 navigation stack for our Eurobot 2027 robot. No `r
 
 | Node | Package | Job |
 | --- | --- | --- |
-| `base_node` | `myrobot_hardware` | Serial to MCU (`/cmd_vel` → wheels, encoders → `/wheel/odom` + `/joint_states`) |
+| `base_node` | `myrobot_hardware` | Serial to MCU (`/cmd_vel` → wheels, encoders → `/wheel/odom` + `/joint_states`). If the motor board restarts and its tick counters go back to 0, the position is kept |
 | `imu_node` | `myrobot_localization` | Calibrated MPU6050 I2C driver → `/imu/data_raw` |
 | `localization_node` | `myrobot_localization` | 2D EKF (`/wheel/odom` + gyro Z + future `/pose_anchor`) → `/odom` + TF |
 | `navigator_node` | `myrobot_control` | `/navigate_to_pose` action server: turn, drive, stop and verify, final turn (brakes before re-aligning, creeps if it stops off the point) |
-| `mission_runner_node` | `myrobot_control` | Optional: runs named-waypoint YAML missions via `/navigate_to_pose` |
+| `mission_runner_node` | `myrobot_control` | Optional: runs named-waypoint YAML missions via `/navigate_to_pose`, and goes to touch a stone wall with `task: APPROACH_WALL` |
 
 Other packages:
-- `myrobot_interfaces` — `NavigateToPose.action`, `ResetPose.srv`
-- `myrobot_description` — CAD-generated URDF (`robot_base_cad.xacro`), STL meshes, RViz
+- `myrobot_interfaces` — `NavigateToPose.action`, `ResetPose.srv`, `MeasureWall.srv`
+- `myrobot_vision` — launches any camera listed in `config/cameras.yaml` (`/camera/image_raw`, `/camera/camera_info`) with its own calibration, and measures the stones in front of the robot on demand (`vision_node` → `/vision/measure_wall`)
+- `myrobot_description` — robot model made from the CAD: `robot_base_cad.xacro` (body, wheels, casters), `gripper_cad.xacro` (lift, vacuum head, side arms, Grail fork), camera frames (`camera.xacro`), STL meshes, RViz
 - `myrobot_bringup` — single launch file (`real_robot.launch.py`), node config (`config/robot.yaml`), YAML missions
-- `cad/robot_base/` — parametric FreeCAD model that generates the URDF meshes
+- `cad/robot_v4_low_base/` — the design of the final robot: STEP and FreeCAD files, print and laser files, parts list, build script
+- `cad/robot_base/` — the script that makes the robot model from that design, and its frames and joints
 - `tools/` — standalone calibration and tuning scripts
 
 ## Build & Run
@@ -55,6 +60,62 @@ Launch with a mission file:
 ros2 launch myrobot_bringup real_robot.launch.py launch_mission:=true mission_file:=/path/to/mission.yaml
 ```
 
+### What a mission step can do
+
+| In the YAML step | What the robot does |
+| --- | --- |
+| `yaw` | turns to this direction at the end |
+| `hold: 1.0` | waits 1 s after arriving |
+| `backward: true` | drives there in reverse |
+| `task: APPROACH_WALL` | see below |
+
+| Message on `/mission/status` | Meaning |
+| --- | --- |
+| `NEARLY_THERE:<step>` | almost at the goal: the next action can get ready, but the robot still moves |
+| `BLOCKED:<step>` | something holds the robot: motors stopped, it tries again after 1 s, 3 times, then stops the mission |
+
+`NEARLY_THERE` comes once for every drive, so an `APPROACH_WALL` step sends it up to three times. How both are measured: [docs/navigator_fsm.md](docs/navigator_fsm.md).
+
+The acceleration is `a_max` in `src/myrobot_control/config/navigator.yaml`. It is 0.4 m/s² and only tested in simulation. If the wheels slip or the load shakes, go back to 0.2. If it is calm, try 0.6.
+
+### Approach a stone wall
+
+Add `task: APPROACH_WALL` to a mission step and start with `launch_camera:=true` (the camera must be calibrated). Example: `missions/test_approach.yaml`. At the waypoint the robot:
+
+1. stops and measures the wall with the camera
+2. drives to 335 mm in front of the middle of the wall and faces it
+3. measures again: at most 10 mm to the side and 2 degrees crooked
+4. drives straight ahead at 0.05 m/s until the stones touch the gripper (160 mm)
+
+| What happens | What the robot does |
+| --- | --- |
+| no wall, only a standing stone, stones more than 1 m away, or a wall turned more than 45 degrees | skips the wall |
+| still not lined up at step 3 | skips the wall |
+| wall skipped | also skips the next steps that have a `task` (they need the stones), up to the next `APPROACH_WALL` |
+| camera cannot measure | stops the mission and says why on `/mission/status` |
+
+- Plan the waypoint 0.4 to 0.8 m in front of the wall.
+- A single goal can also set `v_max` and `pos_tol` in `NavigateToPose`; 0 keeps the navigator setting, and `v_max` never goes above it.
+- For `missions/test_approach.yaml`, put the wall about 0.9 m in front of the robot.
+- For now, make the approach the last step: gripping is not written yet, and turning while touching the wall would hit the stones.
+
+Settings, under `mission_runner_node` in `config/robot.yaml`:
+
+| Setting | Meaning |
+| --- | --- |
+| `standoff` | wheel axle to wall when lined up [m] |
+| `reach` | wheel axle to wall when the stones touch the gripper [m] |
+| `side_tol`, `yaw_tol` | sideways error [m] and angle error [rad] allowed before the last move |
+| `max_distance` | stones farther away are ignored [m] |
+| `max_yaw` | a wall turned more than this is skipped [rad] |
+| `touch_speed` | speed of the last move [m/s] |
+| `stop_tol` | how exactly the robot stops when lining up and touching [m] |
+
+Look at the robot model and move its joints with sliders (no robot needed):
+```bash
+ros2 launch myrobot_description display.launch.py
+```
+
 Send a single goal manually:
 ```bash
 ros2 action send_goal /navigate_to_pose myrobot_interfaces/action/NavigateToPose \
@@ -67,9 +128,15 @@ ros2 service call /localization/reset_pose myrobot_interfaces/srv/ResetPose \
   "{x: 0.0, y: 0.0, yaw: 0.0}"
 ```
 
+Camera only (to change or calibrate a camera, see [tools/README.md](tools/README.md)):
+```bash
+ros2 launch myrobot_vision camera.launch.py
+# or add launch_camera:=true to the real_robot bringup above
+```
+
 ## Unit Tests (No Robot / No ROS Required)
 
-All core logic (kinematics, serial parser, 2D EKF, speed profiler, navigation FSM, YAML mission loader) and STM32 firmware run offline. The navigation tests run the real logic on a simulated robot with motor lag and encoder quantisation:
+All core logic (kinematics, serial parser, 2D EKF, speed profiler, navigation FSM, YAML mission loader, wall approach, robot model against the settings) and STM32 firmware run offline. The navigation tests run the real logic on a simulated robot with motor lag and encoder quantisation:
 
 ```bash
 bash tools/run_tests.sh
@@ -79,8 +146,8 @@ python3 tools/sim_nav.py            # navigator on the simulated robot, --lag to
 ## Calibration & Tuning
 
 See [tools/README.md](tools/README.md):
+0. Wheel wiring, `ticks_per_rev` and speed (`tools/check_wheels.py`)
 1. Motor PID/FF (`tools/tune_arduino_pid.py`)
 2. Wheel radius & track (`tools/calibrate_kinematics.py`) → `src/myrobot_bringup/config/robot.yaml`
 3. Navigator parameters (`tools/tune_navigation.py`) → `src/myrobot_control/config/navigator.yaml`
-
-The full ordered checklist of what to do on physical hardware lives in [HARDWARE_TASKS.md](HARDWARE_TASKS.md) — keep it open while working on the robot.
+4. Camera (`tools/calibrate_camera.py`) → `src/myrobot_vision/config/calibration/`

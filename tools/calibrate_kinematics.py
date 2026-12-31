@@ -3,6 +3,7 @@
 
 import argparse
 import math
+import pathlib
 import time
 
 from geometry_msgs.msg import Twist
@@ -10,6 +11,9 @@ from nav_msgs.msg import Odometry
 import rclpy
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
+import yaml
+
+ROBOT_YAML = pathlib.Path(__file__).resolve().parents[1] / "src/myrobot_bringup/config/robot.yaml"
 
 
 def _yaw_from_quat(q) -> float:
@@ -145,9 +149,13 @@ class KinematicsCalibrator(Node):
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Calibrate wheel radius and separation.")
-    parser.add_argument("--wheel-radius", type=float, default=0.0425)
-    parser.add_argument("--wheel-separation", type=float, default=0.260)
+    current = yaml.safe_load(ROBOT_YAML.read_text(encoding="utf-8"))["base_node"]["ros__parameters"]
+    parser = argparse.ArgumentParser(
+        description="Calibrate wheel radius and separation.",
+        epilog="The corrections scale the values base_node runs with (default: config/robot.yaml).",
+    )
+    parser.add_argument("--wheel-radius", type=float, default=current["wheel_radius"])
+    parser.add_argument("--wheel-separation", type=float, default=current["wheel_separation"])
     args = parser.parse_args()
 
     rclpy.init()

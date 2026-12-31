@@ -3,12 +3,12 @@
 Two firmwares with the same serial protocol, so `base_node` (`src/myrobot_hardware`) works with either one.
 
 ## Files
-- `robot_control/robot_control.ino` — main firmware, flashed to the Arduino Uno. Per-wheel PI velocity
+- `robot_control/robot_control.ino` — firmware for the Arduino Uno with one L298N. Per-wheel PI velocity
   loop with feedforward, at 50 Hz: `pwm = PI_output + kS*sign(v) + kV*v`.
 - `pid_tune/pid_tune.ino` — same loop, but the gains (`Kp`, `Ki`, `Kd`, `kS`, `kV` per wheel) can be
   changed over serial while it runs. Driven by `tools/tune_arduino_pid.py`.
-- `stm32f407_robot_control/` — the same firmware ported to the STM32F407VG (CMake + HAL), with a few
-  safety fixes on top. See its [README](stm32f407_robot_control/README.md).
+- `stm32f407_robot_control/` — the firmware of the final robot: the same control on an STM32F407VG
+  (CMake + HAL), with two BTS7960 drivers instead of one L298N and a few safety fixes. See its [README](stm32f407_robot_control/README.md).
 
 ## Serial protocol (115200 baud)
 | Direction | Line |

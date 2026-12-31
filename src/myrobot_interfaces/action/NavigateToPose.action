@@ -1,11 +1,16 @@
 # Goal definition
 geometry_msgs/Pose2D target_pose
+float32 v_max
+float32 pos_tol
+bool backward
 ---
 # Result definition
 bool success
 string message
+bool blocked
 ---
 # Feedback definition
 float32 distance_remaining
 float32 heading_error
 string current_state
+bool nearly_there

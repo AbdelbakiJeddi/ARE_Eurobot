@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How the navigator FSM and speed profiler work</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap">
+<style>
+:root{color-scheme:light dark;--main:#ffd02b;--blk:#15140f;--bg:light-dark(#fff,#1d1d21);--ink:light-dark(#15140f,#f4f2ea);--soft:light-dark(#55534b,#bdbab0);--line:light-dark(#d9d6cc,#45444a);--ray:light-dark(#d3004c,#ff6b9a);--thing:light-dark(#c9c6bd,#77757a);--edge:light-dark(#6d6a62,#b5b2aa);--ok:light-dark(#0a7c45,#4be08a);--bad:light-dark(#b82000,#ff785a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,"Helvetica Neue",Arial,sans-serif;overflow-x:clip}
+.band{padding:clamp(32px,5vw,72px) max(5vw,16px)}.in{max-width:1240px;margin:0 auto}.rule{border-top:1px solid var(--line)}
+.main{background:var(--main);color:var(--blk);--ray:#c40046;color-scheme:light}
+h1,h2{font-stretch:118%;font-weight:750;line-height:1.05;margin:0;text-wrap:balance;letter-spacing:-.01em}
+h1{font-size:clamp(32px,4.6vw,52px)}h2{font-size:clamp(26px,3.2vw,38px)}h3{font-size:19px;line-height:1.25;margin:16px 0 4px}
+p{margin:10px 0 0;max-width:64ch}figure{margin:0}svg{display:block;width:100%;height:auto}svg text{font-family:inherit}
+code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13.5px;overflow-wrap:anywhere}
+.small{font-size:14px}.muted{color:var(--soft)}
+.big{font-size:clamp(28px,3.2vw,40px);font-weight:750;font-stretch:112%;line-height:1.1;margin-top:14px;color:var(--ray);font-variant-numeric:tabular-nums}
+.hero{display:grid;grid-template-columns:minmax(0,2.1fr) minmax(0,1fr);gap:20px 28px;margin-top:24px;align-items:start}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.65fr);gap:28px 48px;align-items:center}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 36px;margin-top:12px}
+#scene{background:#fff;border:2px solid var(--blk)}
+#fsm-svg{background:var(--bg);border:1px solid var(--line)}
+#env-svg,#speed{background:var(--bg)}
+label.r{display:grid;grid-template-columns:1fr auto;font-size:15px;font-weight:600}label.r output{font-variant-numeric:tabular-nums}
+input[type=range]{grid-column:1/-1;width:100%;height:42px;margin:0;accent-color:var(--ray);cursor:pointer}.main input[type=range]{accent-color:var(--blk)}
+fieldset{border:0;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:6px}legend{font-size:15px;font-weight:600;padding:0;margin-bottom:6px;width:100%}
+.b{position:relative}.b input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:pointer}
+.b span{display:flex;align-items:center;min-height:40px;padding:0 13px;border:2px solid currentColor;font-weight:600;font-size:14px}
+.b input:checked+span{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.main .b input:checked+span{background:var(--blk);color:var(--main);border-color:var(--blk)}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible,.b input:focus-visible+span{outline:3px solid var(--ray);outline-offset:3px}
+.bar{display:grid;grid-template-columns:auto minmax(0,1fr) 68px;gap:14px;align-items:center;margin-top:12px}.bar #time{grid-column:auto}.bar output{font-weight:700;font-variant-numeric:tabular-nums;text-align:right}
+#play{min-height:46px;min-width:104px;border:0;background:var(--blk);color:var(--main);font-weight:700;font-size:16px}
+.ctl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 28px;margin-top:20px;align-items:start}
+.ctl-top{display:flex;flex-wrap:wrap;gap:14px 28px;margin-top:18px;align-items:flex-end}
+#steps{list-style:none;margin:0;padding:0;display:grid;grid-auto-rows:1fr}
+#steps button{width:100%;height:100%;min-height:66px;text-align:left;background:none;border:0;border-top:2px solid var(--blk);padding:10px 12px;display:block}
+#steps li:last-child button{border-bottom:2px solid var(--blk)}
+#steps b{display:flex;justify-content:space-between;align-items:baseline;font-size:17px;line-height:1.2}
+#steps b em{font-style:normal;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;opacity:.75}
+#steps span{display:block;font-size:14px;line-height:1.35;margin-top:2px}
+#steps .on{background:var(--blk);color:#fff}
+#steps .unused{opacity:.48}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 20px;margin-top:16px;padding-top:14px;border-top:2px solid var(--blk);font-variant-numeric:tabular-nums}
+.stat dt{font-size:13px;font-weight:600;opacity:.75}.stat dd{margin:2px 0 0;font-size:22px;font-weight:750;font-stretch:110%;line-height:1.1}
+.seq{margin-top:12px;font-size:14px;font-weight:600}
+.seq code{background:rgba(21,20,15,.1);padding:2px 6px}
+.eq{margin:16px 0 0;padding:12px 16px;border-left:4px solid var(--ray);background:light-dark(#f8f6f0,#26262c);font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13.5px;line-height:1.65;overflow-x:auto}
+.cmp{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:20px}
+.card{border:2px solid var(--line);padding:16px 18px}
+.card h3{margin:0 0 6px;font-size:18px}
+.card .num{font-size:26px;font-weight:750;color:var(--ray);font-variant-numeric:tabular-nums;line-height:1.15}
+.card .ok{color:var(--ok)}.card .bad{color:var(--bad)}
+.card p{font-size:14px;margin-top:6px}
+@media(max-width:860px){.hero,.two{grid-template-columns:minmax(0,1fr)}.ctl{grid-template-columns:repeat(2,minmax(0,1fr))}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.cmp{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.ctl,.three{grid-template-columns:minmax(0,1fr)}.ctl{gap:6px}}
+</style>
+</head>
+<body>
+
+<section class="band main"><div class="in">
+<h1>How the navigator FSM and speed profiler work</h1>
+<p>The robot does not simply drive to a point and stop. It turns, accelerates under a discrete-safe braking curve, brakes if knocked off course, waits for a real measured stop, and creeps back in if motor lag leaves it short. Pick a scenario or raise the lag to watch every state fire.</p>
+
+<div class="ctl-top">
+ <fieldset id="fsc"><legend>Scenario (from <code>sim.py</code>)</legend></fieldset>
+ <fieldset id="fmode"><legend>Compare mode</legend></fieldset>
+</div>
+
+<div class="hero">
+ <div>
+  <svg id="scene" viewBox="-200 -380 1200 760" role="img" aria-label="Top view of the robot running NavFSM on SimRobot"></svg>
+  <div class="bar"><button id="play" type="button">Play</button><input type="range" id="time" min="0" max="1000" value="0" aria-label="Time in the drive"><output id="clock"></output></div>
+  <dl class="stats" id="stats"></dl>
+  <div class="seq" id="seq"></div>
+ </div>
+ <ol id="steps"></ol>
+</div>
+
+<div class="ctl">
+ <label class="r">Motor lag <output id="olag"></output><input type="range" id="ilag" min="0" max="0.30" step="0.01" value="0.12"></label>
+ <label class="r">Max speed <code>v_max</code> <output id="ovmax"></output><input type="range" id="ivmax" min="0.15" max="0.80" step="0.05" value="0.30"></label>
+ <label class="r">Max accel <code>a_max</code> <output id="oamax"></output><input type="range" id="iamax" min="0.10" max="1.20" step="0.05" value="0.40"></label>
+</div>
+</div></section>
+
+<section class="band"><div class="in">
+<h2>Commanded profile vs real robot speed</h2>
+<p>The shaded curve is the speed commanded by <code>TrapezoidalProfile</code> and <code>CREEP</code>. The dark line is what the wheel encoders actually measure after motor lag, coasting (<code>1.0 m/s²</code>), and 900 ticks/rev quantisation. Click any state in the hero panel or scrub the slider to see both graphs move together.</p>
+<figure style="margin-top:18px"><svg id="speed" role="img" aria-label="Commanded and measured forward speed over time"></svg></figure>
+<div class="small muted" id="speed-note" style="margin-top:8px"></div>
+</div></section>
+
+<section class="band rule"><div class="in two">
+ <div>
+  <h2>Why the braking curve subtracts <code>a·dt</code></h2>
+  <p>In discrete time (<code>dt = 50 ms</code> at 20 Hz), the robot keeps moving during the step before the next command arrives. If you use the continuous textbook curve <code>√(2·a·d)</code>, you can ask for a speed that cannot brake to zero in the distance left after this step.</p>
+  <div class="eq">d = a_max · dt<br>v_brake = -d + √(d² + 2 · a_max · max(dist, 0))<br>target = min(v_max, v_brake)</div>
+  <p>That exact formula in <code>profile.py</code> guarantees the remaining distance after moving <code>v·dt</code> still covers the braking parabola. Slide <code>dt</code> up to see how big the safety gap gets near the goal.</p>
+  <div style="display:grid;grid-template-columns:1fr;gap:8px;margin-top:18px">
+   <label class="r">Control step <code>dt</code> <output id="odt"></output><input type="range" id="idt" min="20" max="250" step="10" value="50"></label>
+   <label class="r">Braking accel <code>a_max</code> <output id="oenva"></output><input type="range" id="ienva" min="0.10" max="1.20" step="0.05" value="0.20"></label>
+  </div>
+  <div class="big" id="env-gap"></div>
+  <p class="small muted" id="env-desc"></p>
+ </div>
+ <figure><svg id="env-svg" role="img" aria-label="Braking speed versus remaining distance: discrete-safe vs naive formula"></svg></figure>
+</div></section>
+
+<section class="band rule"><div class="in">
+<h2>How the six states hand off</h2>
+<p>Every goal starts in <code>ALIGN</code> (or skips straight to <code>SETTLE</code> if already within <code>pos_tol = 20 mm</code>). Only <code>ORIENT</code> can declare success. States lit in bold were visited in the selected scenario; the current state at the time slider is highlighted in magenta.</p>
+<figure style="margin-top:18px"><svg id="fsm-svg" viewBox="0 0 1120 340" role="img" aria-label="Navigation finite state machine diagram"></svg></figure>
+</div></section>
+
+<section class="band rule"><div class="in">
+<h2>Why <code>BRAKE</code>, <code>CREEP</code>, and the discrete curve matter</h2>
+<p>Same scenario and current slider settings, comparing three versions of the navigator side by side:</p>
+<div class="cmp" id="cmp"></div>
+</div></section>
+
+<section class="band main"><div class="in">
+<h2>Real code limits and what is still missing</h2>
+<div class="three">
+ <div><h3>Conservative defaults</h3><code>navigator.yaml</code> is still at <code>0.30 m/s</code> and <code>0.40 m/s²</code>. Tune faster match speeds (e.g. <code>0.80 / 1.00</code>) on the real floor with <code>tools/tune_navigation.py</code>.</div>
+ <div><h3>No obstacle or vision link yet</h3><code>navigator_node</code> drives blindly to any <code>/navigate_to_pose</code> goal. It does not check lidar or call <code>/vision/measure_wall</code> to align before grabbing stones.</div>
+ <div><h3>Check encoder ticks first</h3><code>robot.yaml</code> uses <code>ticks_per_rev = 900</code> while older CAD notes mention <code>1320</code> for a 1:30 gearbox. Verify 10 hand turns before trusting distance errors.</div>
+</div>
+<p class="small" style="margin-top:26px">Exact JS port of <code>myrobot_control/fsm.py</code>, <code>profile.py</code>, and <code>sim.py</code> (5 ms physics substeps, 20 ms encoder windows, 50 ms control tick, 1.0 m/s² coast decel, 66 mm wheels, 264 mm track). Wheel slip, battery sag, and table joints are not modelled.</p>
+</div></section>
+
+<script id="math">
+// Exact logic from ARE_Eurobot/src/myrobot_control/myrobot_control/{fsm.py,profile.py,sim.py}.
+// Metres, radians, seconds; x forward, y left. No DOM code here so Node can verify it.
+const TWO_PI = 2.0 * Math.PI;
+const normAngle = a => Math.atan2(Math.sin(a), Math.cos(a));
+
+const DEFAULT_CFG = Object.freeze({
+  v_max: 0.3,
+  a_max: 0.4,
+  w_max: 3.0,
+  pos_tol: 0.02,
+  align_tol: 0.02,
+  lin_thresh: 0.03,
+  ang_vel_thresh: 0.05,
+  kp_turn: 3.0,
+  min_w_turn: 0.10,
+  kp_drive: 3.0,
+  kd_drive: 0.1,
+  realign_threshold: 0.35,
+  reverse_angle: 1.75,
+  settle_debounce: 3,
+  settle_timeout: 1.5,
+  creep_speed: 0.05,
+  creep_timeout: 3.0,
+  creep_tol: 0.01,
+  max_creeps: 2,
+  odom_timeout: 0.5,
+  max_state_time: 10.0,
+  progress_timeout: 10.0,
+  progress_epsilon: 0.01,
+  speed_filter: 0.4,
+});
+
+const SCENARIOS = Object.freeze({
+  straight:     { label: 'Straight 1 m',  start: [0.0, 0.0, 0.0],   goal: [1.0, 0.0, 0.0],           kick: null },
+  turn_90:      { label: 'Turn 90°',      start: [0.0, 0.0, 0.0],   goal: [0.0, 1.0, 0.5 * Math.PI], kick: null },
+  behind:       { label: 'Behind 0.5 m',  start: [0.0, 0.0, 0.0],   goal: [-0.5, 0.0, 0.0],          kick: null },
+  close:        { label: 'Close 15 cm',   start: [0.0, 0.0, 0.0],   goal: [0.15, 0.05, 0.5 * Math.PI], kick: null },
+  offset_start: { label: 'Offset start',  start: [0.0, 0.03, 0.0],  goal: [0.6, 0.0, 0.0],           kick: null },
+  bump:         { label: '25° bump @ 3s', start: [0.0, 0.0, 0.0],   goal: [1.0, 0.0, 0.0],           kick: [3.0, 25.0 * Math.PI / 180.0] },
+});
+
+class TrapezoidalProfile {
+  constructor(v_max = 0.3, a_max = 0.2, naive = false) {
+    this.v_max = v_max;
+    this.a_max = a_max;
+    this.naive = naive;
+    this.speed = 0.0;
+  }
+  reset() { this.speed = 0.0; }
+  brakingSpeed(distance_remaining, dt) {
+    const dist = Math.max(distance_remaining, 0.0);
+    if (this.naive) return Math.sqrt(2.0 * this.a_max * dist);
+    const d = this.a_max * dt;
+    return -d + Math.sqrt(d * d + 2.0 * this.a_max * dist);
+  }
+  step(distance_remaining, dt) {
+    if (dt <= 0.0) return this.speed;
+    const braking = this.brakingSpeed(distance_remaining, dt);
+    const target = Math.min(this.v_max, braking);
+    const max_delta = this.a_max * dt;
+    if (target > this.speed) this.speed = Math.min(target, this.speed + max_delta);
+    else this.speed = Math.max(target, this.speed - max_delta);
+    return this.speed;
+  }
+}
+
+class NavFSM {
+  constructor(config = {}, opts = {}) {
+    this.config = { ...DEFAULT_CFG, ...config };
+    this.naiveProfiler = !!opts.naiveProfiler;
+    this.disableCreep = !!opts.disableCreep;
+    this.profile = new TrapezoidalProfile(this.config.v_max, this.config.a_max, this.naiveProfiler);
+    this.state = 'IDLE';
+    this._v_filt = 0.0;
+    this._ok_ticks = 0;
+  }
+  start(tx, ty, tyaw, now_sec, cx = null, cy = null) {
+    const pose_known = cx !== null && cy !== null;
+    const x0 = pose_known ? cx : 0.0;
+    const y0 = pose_known ? cy : 0.0;
+    this._tx = tx; this._ty = ty; this._tyaw = tyaw;
+    this._bearing = Math.atan2(ty - y0, tx - x0);
+    this._creeps = 0;
+    this._v_filt = 0.0;
+    this._last_progress = now_sec;
+    this.profile.reset();
+    this._enter('ALIGN', now_sec);
+    if (pose_known && Math.hypot(tx - x0, ty - y0) <= this.config.pos_tol) {
+      this._enter('SETTLE', now_sec);
+    }
+  }
+  step(px, py, pyaw, lin_vel, yaw_rate, odom_age, now_sec, dt) {
+    const c = this.config;
+    if (this.state === 'IDLE') return { v: 0, w: 0, status: 'IDLE', state: 'IDLE', dist: 0, err: 0, message: '' };
+    this._v_filt += c.speed_filter * (Math.abs(lin_vel) - this._v_filt);
+    const to_go = Math.hypot(this._tx - px, this._ty - py);
+    const bearing = Math.atan2(this._ty - py, this._tx - px);
+    if (odom_age > c.odom_timeout) {
+      return this._finish('ABORTED', `Odometry stale (${odom_age.toFixed(2)}s > ${c.odom_timeout}s)`, to_go, 0);
+    }
+    const elapsed = now_sec - this._state_entry;
+
+    if (this.state === 'ALIGN') {
+      if (elapsed > c.max_state_time) return this._finish('ABORTED', 'Turn toward the goal timed out', to_go, 0);
+      const err = normAngle(this._bearing - pyaw);
+      if (this._aligned(err, yaw_rate)) {
+        this._bearing = bearing;
+        this._enterDrive(now_sec, to_go);
+        return this._out(to_go, err, 0, 0);
+      }
+      return this._out(to_go, err, 0, this._turn(err));
+    }
+
+    if (this.state === 'DRIVE') {
+      if (to_go > 3.0 * c.pos_tol) this._bearing = bearing;
+      const err = normAngle(this._bearing - pyaw);
+      if (to_go < c.pos_tol) {
+        this._enter('SETTLE', now_sec);
+        return this._out(to_go, err, this.profile.step(0.0, dt), 0);
+      }
+      if (to_go > 3.0 * c.pos_tol && Math.abs(err) > c.realign_threshold) {
+        this._enter('BRAKE', now_sec);
+        return this._out(to_go, err, this.profile.step(0.0, dt), 0);
+      }
+      if (to_go < this._best_dist - c.progress_epsilon) {
+        this._best_dist = to_go;
+        this._last_progress = now_sec;
+      } else if (this.profile.speed > c.lin_thresh && now_sec - this._last_progress > c.progress_timeout) {
+        return this._finish('ABORTED', `No drive progress for ${c.progress_timeout.toFixed(1)}s`, to_go, err);
+      }
+      return this._out(to_go, err, this.profile.step(to_go, dt), this._hold(err, yaw_rate));
+    }
+
+    if (this.state === 'BRAKE') {
+      const v = this.profile.step(0.0, dt);
+      if (this._stopped(v) || elapsed > c.settle_timeout + c.v_max / c.a_max) {
+        this._bearing = bearing;
+        this._enter('ALIGN', now_sec);
+        return this._out(to_go, 0, 0, 0);
+      }
+      return this._out(to_go, 0, v, 0);
+    }
+
+    if (this.state === 'SETTLE') {
+      const v = this.profile.step(0.0, dt);
+      if (this._stopped(v) || elapsed > c.settle_timeout) {
+        if (to_go <= c.pos_tol) {
+          this._enter('ORIENT', now_sec);
+        } else if (this.disableCreep || this._creeps >= c.max_creeps) {
+          return this._finish('ABORTED', `Stopped ${Math.round(to_go * 100)} cm short of the target`, to_go, 0);
+        } else {
+          this._creeps += 1;
+          this._bearing = bearing;
+          this._creep_best = to_go;
+          this._creep_v = 0.0;
+          this._reverse = Math.abs(normAngle(bearing - pyaw)) > c.reverse_angle;
+          this._enter('CREEP', now_sec);
+        }
+      }
+      return this._out(to_go, 0, v, 0);
+    }
+
+    if (this.state === 'CREEP') {
+      if (to_go < c.creep_tol || to_go > this._creep_best + 0.5 * c.pos_tol || elapsed > c.creep_timeout) {
+        this._enter('SETTLE', now_sec);
+        return this._out(to_go, 0, 0, 0);
+      }
+      const offset = this._reverse ? Math.PI : 0.0;
+      const err = normAngle(this._bearing - pyaw - offset);
+      if (this._aligned(err, yaw_rate)) {
+        this._creep_v = Math.min(c.creep_speed, this._creep_v + 0.5 * c.a_max * dt);
+        const sign = this._reverse ? -1.0 : 1.0;
+        return this._out(to_go, err, sign * this._creep_v, this._hold(err, yaw_rate));
+      }
+      this._creep_v = 0.0;
+      return this._out(to_go, err, 0, this._turn(err));
+    }
+
+    if (this.state === 'ORIENT') {
+      if (elapsed > c.max_state_time) return this._finish('ABORTED', 'Final turn timed out', to_go, 0);
+      const err = normAngle(this._tyaw - pyaw);
+      if (this._aligned(err, yaw_rate)) {
+        return this._finish('SUCCEEDED', 'Target pose reached', to_go, err);
+      }
+      return this._out(to_go, err, 0, this._turn(err));
+    }
+    return this._out(to_go, 0, 0, 0);
+  }
+  _turn(err) {
+    const c = this.config;
+    if (Math.abs(err) < c.align_tol) return 0.0;
+    let w = c.kp_turn * err;
+    if (Math.abs(w) < c.min_w_turn) w = Math.sign(err) * c.min_w_turn;
+    return Math.max(-c.w_max, Math.min(c.w_max, w));
+  }
+  _hold(err, yaw_rate) {
+    const c = this.config;
+    return Math.max(-c.w_max, Math.min(c.w_max, c.kp_drive * err - c.kd_drive * yaw_rate));
+  }
+  _aligned(err, yaw_rate) {
+    return this._count(Math.abs(err) < this.config.align_tol && Math.abs(yaw_rate) < this.config.ang_vel_thresh, 2);
+  }
+  _stopped(v_cmd) {
+    return this._count(v_cmd <= 0.0 && this._v_filt < this.config.lin_thresh, this.config.settle_debounce);
+  }
+  _count(ok, needed) {
+    this._ok_ticks = ok ? this._ok_ticks + 1 : 0;
+    return this._ok_ticks >= needed;
+  }
+  _enter(state, now_sec) { this.state = state; this._state_entry = now_sec; this._ok_ticks = 0; }
+  _enterDrive(now_sec, to_go) {
+    this.profile.reset();
+    this._best_dist = to_go;
+    this._last_progress = now_sec;
+    this._enter('DRIVE', now_sec);
+  }
+  _finish(status, message, dist, err) {
+    this.state = 'IDLE';
+    this.profile.reset();
+    return { v: 0, w: 0, status, state: 'IDLE', dist, err, message };
+  }
+  _out(dist, err, v, w) {
+    return { v, w, status: 'RUNNING', state: this.state, dist, err, message: '' };
+  }
+}
+
+class SimRobot {
+  constructor(lag = 0.12) {
+    this.lag = Math.max(lag, 1e-6);
+    this.coast_decel = 1.0;
+    this.control_dt = 0.05;
+    this.wheel_radius = 0.033;
+    this.wheel_separation = 0.264;
+    this.ticks_per_rev = 900.0;
+    this.feedback_dt = 0.02;
+    this.substep = 0.005;
+    this.deadband = 0.004;
+    this._mpt = TWO_PI * this.wheel_radius / this.ticks_per_rev;
+    this._substeps = Math.round(this.control_dt / this.substep);
+    this._per_window = Math.round(this.feedback_dt / this.substep);
+    this.reset();
+  }
+  reset(x = 0, y = 0, yaw = 0) {
+    this.x = x; this.y = y; this.yaw = yaw;
+    this.odom_x = x; this.odom_y = y;
+    this.v_meas = 0; this.yaw_rate = 0;
+    this._left = 0; this._right = 0;
+    this._travel = [0, 0];
+    this._window_ticks = [0, 0];
+    this._last_ticks = [0, 0];
+    this._prev_window_ticks = [0, 0];
+  }
+  _wheelStep(speed, target) {
+    if (Math.abs(target) < this.deadband) {
+      if (speed === 0) return 0;
+      return speed - Math.sign(speed) * Math.min(Math.abs(speed), this.coast_decel * this.substep);
+    }
+    return speed + (target - speed) * Math.min(1.0, this.substep / this.lag);
+  }
+  step(v_cmd, w_cmd, heading_kick = 0) {
+    this.yaw += heading_kick;
+    const half = 0.5 * this.wheel_separation;
+    const t0 = v_cmd - w_cmd * half, t1 = v_cmd + w_cmd * half;
+    for (let k = 0; k < this._substeps; k++) {
+      this._left = this._wheelStep(this._left, t0);
+      this._right = this._wheelStep(this._right, t1);
+      this.yaw += (this._right - this._left) / this.wheel_separation * this.substep;
+      this.x += 0.5 * (this._left + this._right) * Math.cos(this.yaw) * this.substep;
+      this.y += 0.5 * (this._left + this._right) * Math.sin(this.yaw) * this.substep;
+      this._travel[0] += this._left * this.substep;
+      this._travel[1] += this._right * this.substep;
+      if ((k + 1) % this._per_window === 0) {
+        this._window_ticks = [Math.trunc(this._travel[0] / this._mpt), Math.trunc(this._travel[1] / this._mpt)];
+        const w0 = (this._window_ticks[0] - this._last_ticks[0]) / this.ticks_per_rev * TWO_PI / this.feedback_dt * this.wheel_radius;
+        const w1 = (this._window_ticks[1] - this._last_ticks[1]) / this.ticks_per_rev * TWO_PI / this.feedback_dt * this.wheel_radius;
+        this.v_meas = 0.5 * (w0 + w1);
+        this._last_ticks = [this._window_ticks[0], this._window_ticks[1]];
+      }
+    }
+    this.yaw_rate = (this._right - this._left) / this.wheel_separation;
+    const ds = 0.5 * ((this._window_ticks[0] - this._prev_window_ticks[0]) + (this._window_ticks[1] - this._prev_window_ticks[1])) * this._mpt;
+    this.odom_x += ds * Math.cos(this.yaw);
+    this.odom_y += ds * Math.sin(this.yaw);
+    this._prev_window_ticks = [this._window_ticks[0], this._window_ticks[1]];
+  }
+}
+
+function runScenario(scenarioKey, cfg = {}, lag = 0.12, opts = {}, max_time = 30.0) {
+  const sc = SCENARIOS[scenarioKey];
+  const fsm = new NavFSM(cfg, opts);
+  const robot = new SimRobot(lag);
+  robot.reset(...sc.start);
+  const dt = robot.control_dt;
+  const frames = [];
+  const seq = [];
+  const firstAt = {};
+  let t = 0.0, kicked = false, kickT = null, status = 'RUNNING', message = '';
+  fsm.start(sc.goal[0], sc.goal[1], sc.goal[2], 0.0, robot.odom_x, robot.odom_y);
+
+  while (true) {
+    const out = fsm.step(robot.odom_x, robot.odom_y, robot.yaw, robot.v_meas, robot.yaw_rate, 0.0, t, dt);
+    const st = out.state;
+    if (st !== 'IDLE' && (seq.length === 0 || seq[seq.length - 1] !== st)) seq.push(st);
+    if (st !== 'IDLE' && firstAt[st] === undefined) firstAt[st] = t;
+    frames.push({
+      t, x: robot.x, y: robot.y, yaw: robot.yaw,
+      v_cmd: out.v, v_meas: robot.v_meas, w_cmd: out.w, w_meas: robot.yaw_rate,
+      state: st, dist: out.dist, err: out.err,
+      reverse: !!fsm._reverse && st === 'CREEP',
+    });
+    if (out.status !== 'RUNNING') { status = out.status; message = out.message; break; }
+    if (t >= max_time) { status = 'ABORTED'; message = `Not finished within ${max_time} s`; break; }
+    let kick = 0.0;
+    if (sc.kick && !kicked && t >= sc.kick[0]) { kick = sc.kick[1]; kicked = true; kickT = t; }
+    robot.step(out.v, out.w, kick);
+    t += dt;
+  }
+  const pos_err = Math.hypot(sc.goal[0] - robot.x, sc.goal[1] - robot.y);
+  const yaw_err = Math.abs(normAngle(sc.goal[2] - robot.yaw));
+  return { frames, seq, firstAt, end: Math.max(t, 0.05), status, message, pos_err, yaw_err, kickT, start: sc.start, goal: sc.goal };
+}
+</script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const deg = a => a * 180 / Math.PI;
+const INK = '#15140f', HOT = '#c40046';
+const STATE_LIST = [
+  ['ALIGN',  'Turns in place to face the goal point'],
+  ['DRIVE',  'Follows the speed profiler, holding the line'],
+  ['BRAKE',  'Stops cleanly when heading error > 20°'],
+  ['SETTLE', 'Finishes stopping, waits for measured stop'],
+  ['CREEP',  'Slow move (0.05 m/s), reverses if behind'],
+  ['ORIENT', 'Turns in place to the final yaw'],
+];
+const STATE_COLOR = {
+  ALIGN: '#4f46e5', DRIVE: '#c40046', BRAKE: '#d97706',
+  SETTLE: '#0f766e', CREEP: '#7c3aed', ORIENT: '#0284c7', IDLE: '#6d6a62',
+};
+
+const unit = (el, w) => w / (el.clientWidth || w);
+const X = v => v * 1000, Y = v => -v * 1000;
+const pose = (x, y, a) => `translate(${X(x).toFixed(1)} ${Y(y).toFixed(1)}) rotate(${(-deg(a)).toFixed(2)})`;
+const halo = u => `paint-order="stroke" stroke="#fff" stroke-width="${4 * u}" stroke-linejoin="round"`;
+// Real robot dimensions from CAD: 66 mm wheels, 264 mm track, ~260 mm body
+const ROBOT_SVG = `<rect x="-130" y="-142" width="260" height="284" rx="28" fill="#ffd02b" stroke="${INK}" stroke-width="4"/><rect x="-33" y="-142" width="66" height="20" fill="${INK}"/><rect x="-33" y="122" width="66" height="20" fill="${INK}"/><path d="M72-28L114 0 72 28Z" fill="${INK}"/><circle r="7" fill="${INK}"/>`;
+
+let scKey = 'bump', mode = 'real', lag = 0.12, vMax = 0.30, aMax = 0.40;
+let envDt = 0.05, envA = 0.20;
+let R, now = 0, playing = false, lastTs = 0, viewW = 1200, SX = () => 0;
+
+function computeBounds(res) {
+  const xs = [res.start[0], res.goal[0], ...res.frames.map(f => f.x)];
+  const ys = [res.start[1], res.goal[1], ...res.frames.map(f => f.y)];
+  const pad = 0.26;
+  const minX = Math.min(...xs) - pad, maxX = Math.max(...xs) + pad;
+  const minY = Math.min(...ys) - pad, maxY = Math.max(...ys) + pad;
+  let w = X(maxX - minX), h = X(maxY - minY);
+  const cx = X((minX + maxX) / 2), cy = Y((minY + maxY) / 2);
+  const ratio = 1200 / 760;
+  if (w / h < ratio) w = h * ratio; else h = w / ratio;
+  return { x: cx - w / 2, y: cy - h / 2, w, h };
+}
+
+function build() {
+  const cfg = { v_max: vMax, a_max: aMax };
+  const opts = mode === 'naive' ? { naiveProfiler: true } : mode === 'nocreep' ? { disableCreep: true } : {};
+  R = runScenario(scKey, cfg, lag, opts);
+  const vb = computeBounds(R);
+  viewW = vb.w;
+  const scEl = $('scene');
+  scEl.setAttribute('viewBox', `${vb.x.toFixed(0)} ${vb.y.toFixed(0)} ${vb.w.toFixed(0)} ${vb.h.toFixed(0)}`);
+  const u = unit(scEl, viewW);
+  const g = R.goal, s = R.start;
+  const kickPt = R.kickT !== null ? R.frames.find(f => f.t >= R.kickT) : null;
+
+  let grid = '';
+  for (let gx = Math.floor(vb.x / 200) * 200; gx <= vb.x + vb.w; gx += 200) {
+    grid += `<line x1="${gx}" y1="${vb.y}" x2="${gx}" y2="${vb.y + vb.h}" stroke="#ebe8df" stroke-width="${u}"/>`;
+  }
+  for (let gy = Math.floor(vb.y / 200) * 200; gy <= vb.y + vb.h; gy += 200) {
+    grid += `<line x1="${vb.x}" y1="${gy}" x2="${vb.x + vb.w}" y2="${gy}" stroke="#ebe8df" stroke-width="${u}"/>`;
+  }
+  const tolCircle = `<circle cx="${X(g[0])}" cy="${Y(g[1])}" r="20" fill="rgba(196,0,70,.12)" stroke="${HOT}" stroke-width="${1.5 * u}" stroke-dasharray="${4 * u} ${3 * u}"/>`;
+  const ghost = `<g transform="${pose(g[0], g[1], g[2])}" fill="none" stroke="${INK}" stroke-width="3" stroke-dasharray="10 8" opacity=".45"><rect x="-130" y="-142" width="260" height="284" rx="28"/><path d="M72-28L114 0 72 28Z"/></g>`;
+  const kickMark = kickPt ? `<circle cx="${X(kickPt.x)}" cy="${Y(kickPt.y)}" r="${7 * u}" fill="#d97706" stroke="#fff" stroke-width="${2 * u}"/><text x="${X(kickPt.x)}" y="${Y(kickPt.y) + 22 * u}" font-size="${13 * u}" font-weight="700" text-anchor="middle" fill="#b45309" ${halo(u)}>25° bump</text>` : '';
+
+  scEl.innerHTML = `${grid}
+    <line x1="${X(s[0])}" y1="${Y(s[1])}" x2="${X(g[0])}" y2="${Y(g[1])}" stroke="#c9c6bd" stroke-width="${2 * u}" stroke-dasharray="${7 * u} ${6 * u}"/>
+    ${tolCircle}${ghost}
+    <polyline id="trail" fill="none" stroke="${HOT}" stroke-width="${3.5 * u}" stroke-linejoin="round" stroke-linecap="round"/>
+    <g id="bot">${ROBOT_SVG}</g>
+    <circle cx="${X(s[0])}" cy="${Y(s[1])}" r="${5 * u}" fill="#fff" stroke="${INK}" stroke-width="${2.5 * u}"/>
+    <circle cx="${X(g[0])}" cy="${Y(g[1])}" r="${7 * u}" fill="#fff" stroke="${HOT}" stroke-width="${3 * u}"/>
+    <text x="${X(g[0])}" y="${Y(g[1]) - 15 * u}" font-size="${14 * u}" font-weight="700" text-anchor="middle" fill="${HOT}" ${halo(u)}>goal (±20 mm)</text>
+    ${kickMark}
+    <text x="${vb.x + 12 * u}" y="${vb.y + 20 * u}" font-size="${13 * u}" fill="#55534b">+y left ↑</text>
+    <text x="${vb.x + vb.w - 12 * u}" y="${vb.y + vb.h - 10 * u}" font-size="${13 * u}" text-anchor="end" fill="#55534b">+x forward →</text>
+    <text id="live-tag" x="${vb.x + 12 * u}" y="${vb.y + vb.h - 10 * u}" font-size="${15 * u}" font-weight="750" fill="${INK}" ${halo(u)}></text>`;
+
+  $('olag').textContent = Math.round(lag * 1000) + ' ms';
+  $('ovmax').textContent = vMax.toFixed(2) + ' m/s';
+  $('iamax').value = aMax.toFixed(2);
+  $('oamax').textContent = aMax.toFixed(2) + ' m/s²';
+
+  $('stats').innerHTML = [
+    ['Result', R.status, R.status === 'SUCCEEDED' ? '#0a6136' : '#a11b00'],
+    ['Total time', `${R.end.toFixed(2)} s`, INK],
+    ['Pos error', `${(R.pos_err * 1000).toFixed(1)} mm`, R.pos_err <= 0.02 ? INK : '#a11b00'],
+    ['Yaw error', `${deg(R.yaw_err).toFixed(1)}°`, INK],
+  ].map(([k, v, col]) => `<div class="stat"><dt>${k}</dt><dd style="color:${col}">${v}</dd></div>`).join('');
+
+  $('seq').innerHTML = `States visited: ${R.seq.map(s => `<code>${s}</code>`).join(' → ')} <span style="opacity:.75">(${R.message})</span>`;
+
+  $('steps').innerHTML = STATE_LIST.map(([name, desc]) => {
+    const t0 = R.firstAt[name];
+    const used = t0 !== undefined;
+    return `<li><button type="button" id="st-${name}" data-state="${name}" class="${used ? '' : 'unused'}"><b>${name}<em>${used ? t0.toFixed(1) + ' s' : 'not hit'}</em></b><span>${desc}</span></button></li>`;
+  }).join('');
+
+  drawSpeedChart();
+  drawComparisons();
+  show();
+}
+
+function drawSpeedChart() {
+  const el = $('speed');
+  const w = Math.max(320, el.clientWidth || 900), H = 270;
+  const L = 52, Rg = 18, T = 40, B = 38;
+  el.setAttribute('viewBox', `0 0 ${w} ${H}`);
+  const maxV = Math.max(vMax, 0.3, ...R.frames.map(f => Math.max(Math.abs(f.v_cmd), Math.abs(f.v_meas)))) * 1.15;
+  const minV = Math.min(0, ...R.frames.map(f => Math.min(f.v_cmd, f.v_meas))) * 1.15;
+  const spanV = Math.max(0.1, maxV - minV);
+  SX = t => L + (t / R.end) * (w - L - Rg);
+  const SY = v => T + (maxV - v) / spanV * (H - T - B);
+  const y0 = SY(0);
+
+  let o = '';
+  // state spans across top
+  let runStart = 0;
+  for (let i = 1; i <= R.frames.length; i++) {
+    if (i === R.frames.length || R.frames[i].state !== R.frames[runStart].state) {
+      const st = R.frames[runStart].state;
+      const x1 = SX(R.frames[runStart].t), x2 = SX(R.frames[i - 1].t + 0.05);
+      if (st !== 'IDLE') {
+        o += `<rect x="${x1.toFixed(1)}" y="${T}" width="${Math.max(1, x2 - x1).toFixed(1)}" height="${H - T - B}" fill="${STATE_COLOR[st] || '#666'}" opacity="0.09"/>`;
+        if (x2 - x1 > 44) {
+          o += `<text x="${((x1 + x2) / 2).toFixed(1)}" y="${T - 10}" font-size="11.5" font-weight="700" text-anchor="middle" fill="${STATE_COLOR[st] || 'var(--ink)'}">${st}</text>`;
+        }
+      }
+      runStart = i;
+    }
+  }
+  const stepV = maxV > 0.55 ? 0.2 : 0.1;
+  for (let v = Math.ceil(minV / stepV) * stepV; v <= maxV + 1e-6; v += stepV) {
+    const yy = SY(v);
+    o += `<line x1="${L}" x2="${w - Rg}" y1="${yy.toFixed(1)}" y2="${yy.toFixed(1)}" stroke="var(--line)" stroke-width="1"/>`;
+    o += `<text x="${L - 8}" y="${(yy + 4).toFixed(1)}" font-size="12" text-anchor="end" fill="var(--soft)">${v.toFixed(1)}</text>`;
+  }
+  const cmdPts = R.frames.map(f => `${SX(f.t).toFixed(1)},${SY(f.v_cmd).toFixed(1)}`).join(' ');
+  const measPts = R.frames.map(f => `${SX(f.t).toFixed(1)},${SY(f.v_meas).toFixed(1)}`).join(' ');
+  const poly = `${SX(0).toFixed(1)},${y0.toFixed(1)} ${cmdPts} ${SX(R.end).toFixed(1)},${y0.toFixed(1)}`;
+  o += `<polygon points="${poly}" fill="var(--ray)" opacity="0.22"/>`;
+  o += `<polyline points="${cmdPts}" fill="none" stroke="var(--ray)" stroke-width="2.5"/>`;
+  o += `<polyline points="${measPts}" fill="none" stroke="var(--ink)" stroke-width="2.2" stroke-dasharray="6 4"/>`;
+  o += `<line x1="${L}" x2="${w - Rg}" y1="${y0.toFixed(1)}" y2="${y0.toFixed(1)}" stroke="var(--ink)" stroke-width="1.6"/>`;
+  o += `<text x="${L}" y="${H - 10}" font-size="12" fill="var(--soft)">0 s</text>`;
+  o += `<text x="${w - Rg}" y="${H - 10}" font-size="12" text-anchor="end" fill="var(--soft)">${R.end.toFixed(2)} s</text>`;
+  o += `<line x1="${L}" x2="${L + 22}" y1="14" y2="14" stroke="var(--ray)" stroke-width="2.5"/><text x="${L + 28}" y="18" font-size="12.5" font-weight="600" fill="var(--ink)">commanded (v_cmd)</text>`;
+  o += `<line x1="${L + 185}" x2="${L + 207}" y1="14" y2="14" stroke="var(--ink)" stroke-width="2.2" stroke-dasharray="6 4"/><text x="${L + 213}" y="18" font-size="12.5" font-weight="600" fill="var(--ink)">measured (encoders)</text>`;
+  o += `<line id="cur" y1="${T - 4}" y2="${H - B}" stroke="var(--ink)" stroke-width="2.2"/>`;
+  el.innerHTML = o;
+  $('speed-note').textContent = `Notice the dashed encoder curve lags behind the solid magenta command by ~${Math.round(lag * 1000)} ms (motor lag) and drops to zero in steps (900 ticks/rev quantisation).`;
+}
+
+function drawEnvelope() {
+  const el = $('env-svg');
+  const w = Math.max(320, el.clientWidth || 680), H = 300;
+  const L = 56, Rg = 24, T = 28, B = 44;
+  el.setAttribute('viewBox', `0 0 ${w} ${H}`);
+  const maxD = 0.60;
+  const pSafe = new TrapezoidalProfile(10, envA, false);
+  const pNaive = new TrapezoidalProfile(10, envA, true);
+  const maxV = pNaive.brakingSpeed(maxD, envDt) * 1.1;
+  const sx = d => L + (d / maxD) * (w - L - Rg);
+  const sy = v => T + (1 - v / maxV) * (H - T - B);
+  const safePts = [], naivePts = [];
+  for (let i = 0; i <= 120; i++) {
+    const d = (i / 120) * maxD;
+    safePts.push(`${sx(d).toFixed(1)},${sy(pSafe.brakingSpeed(d, envDt)).toFixed(1)}`);
+    naivePts.push(`${sx(d).toFixed(1)},${sy(pNaive.brakingSpeed(d, envDt)).toFixed(1)}`);
+  }
+  const stopSafe = pSafe.brakingSpeed(0.05, envDt), stopNaive = pNaive.brakingSpeed(0.05, envDt);
+  const gap = (stopNaive - stopSafe) * 1000;
+  $('odt').textContent = Math.round(envDt * 1000) + ' ms';
+  $('oenva').textContent = envA.toFixed(2) + ' m/s²';
+  $('env-gap').textContent = `${gap.toFixed(0)} mm/s slower @ 50 mm`;
+  $('env-desc').textContent = `At 50 mm remaining, naive √(2ad) asks for ${(stopNaive * 1000).toFixed(0)} mm/s while discrete-safe asks for ${(stopSafe * 1000).toFixed(0)} mm/s — reserving one ${Math.round(envDt * 1000)} ms step of travel.`;
+
+  let o = '';
+  for (let d = 0; d <= maxD + 1e-6; d += 0.1) {
+    o += `<line x1="${sx(d).toFixed(1)}" x2="${sx(d).toFixed(1)}" y1="${T}" y2="${H - B}" stroke="var(--line)"/>`;
+    o += `<text x="${sx(d).toFixed(1)}" y="${H - 22}" font-size="12" text-anchor="middle" fill="var(--soft)">${Math.round(d * 1000)}</text>`;
+  }
+  o += `<text x="${(L + w - Rg) / 2}" y="${H - 4}" font-size="12.5" text-anchor="middle" fill="var(--soft)">distance remaining (mm)</text>`;
+  for (let i = 0; i <= 4; i++) {
+    const v = (i / 4) * maxV;
+    o += `<line x1="${L}" x2="${w - Rg}" y1="${sy(v).toFixed(1)}" y2="${sy(v).toFixed(1)}" stroke="var(--line)"/>`;
+    o += `<text x="${L - 8}" y="${(sy(v) + 4).toFixed(1)}" font-size="12" text-anchor="end" fill="var(--soft)">${v.toFixed(2)}</text>`;
+  }
+  o += `<polyline points="${naivePts.join(' ')}" fill="none" stroke="var(--edge)" stroke-width="2.5" stroke-dasharray="7 5"/>`;
+  o += `<polyline points="${safePts.join(' ')}" fill="none" stroke="var(--ray)" stroke-width="3"/>`;
+  o += `<line x1="${sx(0.05)}" x2="${sx(0.05)}" y1="${sy(stopSafe)}" y2="${sy(stopNaive)}" stroke="var(--ink)" stroke-width="2.5"/>`;
+  o += `<circle cx="${sx(0.05)}" cy="${sy(stopSafe)}" r="5" fill="var(--ray)"/>`;
+  o += `<circle cx="${sx(0.05)}" cy="${sy(stopNaive)}" r="5" fill="var(--edge)"/>`;
+  o += `<text x="${sx(0.28)}" y="${sy(pNaive.brakingSpeed(0.28, envDt)) - 10}" font-size="13" font-weight="700" fill="var(--soft)">naive √(2·a·d)</text>`;
+  o += `<text x="${sx(0.30)}" y="${sy(pSafe.brakingSpeed(0.30, envDt)) + 20}" font-size="13" font-weight="700" fill="var(--ray)">profile.py (discrete-safe)</text>`;
+  el.innerHTML = o;
+}
+
+function drawFsm(active) {
+  const visited = new Set(R.seq);
+  const nodes = {
+    ALIGN:  [150, 120, 'turn to goal'],
+    DRIVE:  [380, 120, 'profiled drive'],
+    BRAKE:  [380, 265, 'err > 20°'],
+    SETTLE: [620, 120, 'wait stopped'],
+    CREEP:  [620, 265, '0.05 m/s'],
+    ORIENT: [860, 120, 'final yaw'],
+    IDLE:   [1045, 120, 'done / abort'],
+  };
+  const arrow = (x1, y1, x2, y2, label, lx, ly, activeEdge = false) =>
+    `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${activeEdge ? 'var(--ray)' : 'var(--edge)'}" stroke-width="${activeEdge ? 3 : 2}" marker-end="url(#arr)"/>` +
+    (label ? `<text x="${lx}" y="${ly}" font-size="11.5" font-weight="600" text-anchor="middle" fill="var(--soft)">${label}</text>` : '');
+
+  let s = `<defs><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5 0 10Z" fill="var(--edge)"/></marker></defs>`;
+  s += `<text x="24" y="114" font-size="11.5" font-weight="700" fill="var(--soft)">start</text>`;
+  s += arrow(60, 120, 92, 120, '', 0, 0);
+  s += arrow(212, 120, 318, 120, 'aligned', 265, 108, visited.has('ALIGN') && visited.has('DRIVE'));
+  s += arrow(442, 120, 558, 120, '≤ 20 mm', 500, 108, visited.has('DRIVE') && visited.has('SETTLE'));
+  s += arrow(364, 154, 364, 228, 'err > 20°', 318, 196, visited.has('BRAKE'));
+  s += `<path d="M318 265 L150 265 L150 156" fill="none" stroke="${visited.has('BRAKE') ? 'var(--ray)' : 'var(--edge)'}" stroke-width="${visited.has('BRAKE') ? 3 : 2}" marker-end="url(#arr)"/>`;
+  s += `<text x="234" y="255" font-size="11.5" font-weight="600" text-anchor="middle" fill="var(--soft)">stopped</text>`;
+  s += arrow(682, 120, 798, 120, '≤ 20 mm', 740, 108, visited.has('SETTLE') && visited.has('ORIENT'));
+  s += arrow(602, 154, 602, 228, 'off point', 556, 196, visited.has('CREEP'));
+  s += arrow(638, 228, 638, 156, 'close / past', 690, 196, visited.has('CREEP'));
+  s += arrow(922, 120, 986, 120, 'ok', 954, 108, R.status === 'SUCCEEDED');
+  s += `<text x="560" y="34" font-size="12" text-anchor="middle" fill="var(--soft)">Any state → IDLE on stale odom (&gt;0.5 s) or cancel  |  ALIGN / ORIENT timeout (10 s)  |  DRIVE no progress (10 s)  |  SETTLE max_creeps = 2</text>`;
+
+  for (const [name, [x, y, sub]] of Object.entries(nodes)) {
+    const isNow = name === active;
+    const isHit = visited.has(name) || (name === 'IDLE' && active === 'IDLE');
+    const fill = isNow ? 'var(--ray)' : isHit ? 'var(--main)' : 'var(--bg)';
+    const stroke = isNow ? 'var(--ray)' : isHit ? 'var(--blk)' : 'var(--line)';
+    const ink = isNow ? '#fff' : isHit ? '#15140f' : 'var(--soft)';
+    s += `<rect x="${x - 60}" y="${y - 34}" width="120" height="68" rx="10" fill="${fill}" stroke="${stroke}" stroke-width="${isHit || isNow ? 2.8 : 1.8}"/>`;
+    s += `<text x="${x}" y="${y - 4}" font-size="14.5" font-weight="800" text-anchor="middle" fill="${ink}">${name}</text>`;
+    s += `<text x="${x}" y="${y + 16}" font-size="11.5" text-anchor="middle" fill="${ink}" opacity="0.82">${sub}</text>`;
+  }
+  $('fsm-svg').innerHTML = s;
+}
+
+function drawComparisons() {
+  const cfg = { v_max: vMax, a_max: aMax };
+  const items = [
+    ['Real navigator', runScenario(scKey, cfg, lag, {}), 'Discrete-safe braking + up to 2 CREEP corrections.'],
+    ['Naive √(2·a·d)', runScenario(scKey, cfg, lag, { naiveProfiler: true }), 'Drops the -a·dt safety term; commands slightly faster near the goal.'],
+    ['No CREEP recovery', runScenario(scKey, cfg, lag, { disableCreep: true }), 'Aborts in SETTLE if motor lag/coasting stops it outside 20 mm.'],
+  ];
+  $('cmp').innerHTML = items.map(([title, res, desc]) => {
+    const ok = res.status === 'SUCCEEDED';
+    return `<div class="card"><h3>${title}</h3>
+      <div class="num ${ok ? 'ok' : 'bad'}">${(res.pos_err * 1000).toFixed(1)} mm · ${res.end.toFixed(2)} s</div>
+      <p><b>${res.status}</b> — ${res.seq.join(' → ')}</p>
+      <p class="muted">${desc}</p></div>`;
+  }).join('');
+}
+
+function show() {
+  now = Math.min(now, R.end);
+  const idx = Math.max(0, R.frames.findLastIndex(f => f.t <= now + 1e-6));
+  const f = R.frames[idx];
+  const f2 = R.frames[Math.min(idx + 1, R.frames.length - 1)];
+  const k = f2.t > f.t ? Math.min(1, (now - f.t) / (f2.t - f.t)) : 0;
+  const mix = n => f[n] + (f2[n] - f[n]) * k;
+  const x = mix('x'), y = mix('y');
+  let dy = f2.yaw - f.yaw;
+  if (dy > Math.PI) dy -= TWO_PI; else if (dy < -Math.PI) dy += TWO_PI;
+  const yaw = f.yaw + dy * k;
+
+  $('bot').setAttribute('transform', pose(x, y, yaw));
+  const trailPts = R.frames.slice(0, idx + 1).map(p => `${X(p.x).toFixed(1)},${Y(p.y).toFixed(1)}`);
+  trailPts.push(`${X(x).toFixed(1)},${Y(y).toFixed(1)}`);
+  $('trail').setAttribute('points', trailPts.join(' '));
+  $('live-tag').textContent = `${f.state}${f.reverse ? ' (rev)' : ''} · v ${(f.v_meas * 1000).toFixed(0)} mm/s · dist ${(f.dist * 1000).toFixed(0)} mm`;
+  $('cur').setAttribute('transform', `translate(${SX(now).toFixed(1)} 0)`);
+  $('time').value = Math.round((now / R.end) * 1000);
+  $('clock').textContent = `${now.toFixed(2)} s`;
+
+  for (const [name] of STATE_LIST) {
+    const b = $('st-' + name);
+    b.classList.toggle('on', name === f.state);
+    if (name === f.state) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
+  }
+  drawFsm(f.state);
+  $('play').textContent = playing ? 'Pause' : now >= R.end - 1e-6 ? 'Replay' : 'Play';
+}
+
+function tick(ts) {
+  if (!playing) return;
+  now += Math.max(0, Math.min(0.1, (ts - lastTs) / 1000));
+  lastTs = ts;
+  if (now >= R.end) { now = R.end; playing = false; }
+  show();
+  if (playing) requestAnimationFrame(tick);
+}
+
+$('play').onclick = () => {
+  playing = !playing;
+  if (playing) {
+    if (now >= R.end - 1e-6) now = 0;
+    lastTs = performance.now();
+    requestAnimationFrame(tick);
+  }
+  show();
+};
+$('time').oninput = e => { playing = false; now = (e.target.value / 1000) * R.end; show(); };
+$('steps').onclick = e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const t0 = R.firstAt[b.dataset.state];
+  if (t0 === undefined) return;
+  playing = false; now = t0; show();
+};
+const restart = () => { playing = false; now = 0; build(); };
+$('ilag').oninput = e => { lag = +e.target.value; restart(); };
+$('ivmax').oninput = e => { vMax = +e.target.value; restart(); };
+$('iamax').oninput = e => { aMax = +e.target.value; restart(); };
+$('idt').oninput = e => { envDt = +e.target.value / 1000; drawEnvelope(); };
+$('ienva').oninput = e => { envA = +e.target.value; drawEnvelope(); };
+
+$('fsc').insertAdjacentHTML('beforeend', Object.entries(SCENARIOS).map(([k, s]) =>
+  `<div class="b"><input type="radio" name="sc" value="${k}"${k === scKey ? ' checked' : ''}><span>${s.label}</span></div>`).join(''));
+$('fsc').onchange = e => { scKey = e.target.value; restart(); };
+
+$('fmode').insertAdjacentHTML('beforeend', [['real', 'Real FSM'], ['naive', 'Naive √(2ad)'], ['nocreep', 'No CREEP']].map(([k, t]) =>
+  `<div class="b"><input type="radio" name="mode" value="${k}"${k === mode ? ' checked' : ''}><span>${t}</span></div>`).join(''));
+$('fmode').onchange = e => { mode = e.target.value; restart(); };
+
+build();
+drawEnvelope();
+let lastW = innerWidth;
+new ResizeObserver(() => {
+  if (innerWidth !== lastW) { lastW = innerWidth; build(); drawEnvelope(); }
+}).observe(document.body);
+}
+</script>
+</body>
+</html>

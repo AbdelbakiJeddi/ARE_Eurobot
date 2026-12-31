@@ -53,6 +53,8 @@ stateDiagram-v2
     end note
 ```
 
+A goal sent with `backward: true` runs the same states, but the robot turns its back to the goal and drives in reverse. The final yaw is still where its front points.
+
 A goal only succeeds from **ORIENT**. From any state it fails and goes to **IDLE** when the odometry goes stale or the goal is cancelled.
 
 ## States
@@ -76,6 +78,17 @@ A goal only succeeds from **ORIENT**. From any state it fails and goes to **IDLE
 | DRIVE | no distance progress for `progress_timeout` while driving |
 | SETTLE | still off the point after `max_creeps` attempts |
 | any | goal cancelled |
+| any | blocked: the robot is told to move but almost does not |
+
+## Blocked
+
+The robot is blocked when, for `blocked_time` (0.3 s), it moves slower than `blocked_ratio` (25 %) of the wanted speed. This is checked while driving faster than `blocked_min_v` (0.1 m/s) or turning faster than `blocked_min_w` (0.5 rad/s), so a slow touch of a wall never counts. The result then has `blocked: true`.
+
+It cannot see wheels that spin in place while driving, because the encoders still count.
+
+## Nearly there
+
+The feedback field `nearly_there` becomes true when about `nearly_there_time` (0.5 s) of driving and final turning is left. Stopping and checking come on top, so the goal usually ends a little later. It can become false again after a bump: use it to prepare something, not to touch stones.
 
 ## Rerun the simulation
 

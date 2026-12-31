@@ -5,9 +5,11 @@ import sys
 import tempfile
 import unittest
 
+import yaml
+
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
-from myrobot_control.mission import load_mission_file
+from myrobot_control.mission import load_mission_file, load_mission_from_dict
 
 
 class TestMissionLoader(unittest.TestCase):
@@ -20,7 +22,7 @@ points:
 steps:
   - {goto: quarry_1, yaw: 0.0, hold: 0.5}
   - {goto: wall_zone, yaw: 1.5708, task: PLACE_WALL}
-  - {name: throne, x: 0.0, y: 0.0, yaw: 3.14159}
+  - {name: throne, x: 0.0, y: 0.0, yaw: 3.14159, backward: true}
 """
         with tempfile.TemporaryDirectory() as tmp:
             path = pathlib.Path(tmp) / "mission.yaml"
@@ -34,6 +36,7 @@ steps:
         self.assertEqual(mission.steps[1].task, "PLACE_WALL")
         self.assertEqual(mission.steps[2].name, "throne")
         self.assertIsNone(mission.steps[2].task)
+        self.assertEqual([s.backward for s in mission.steps], [False, False, True])
 
     def test_rejects_unknown_point_and_negative_hold(self) -> None:
         bad_ref = """
@@ -47,6 +50,11 @@ steps:
             p.write_text(bad_ref, encoding="utf-8")
             with self.assertRaises(ValueError):
                 load_mission_file(p)
+
+        for value in ("1", "'yes'"):
+            with self.subTest(backward=value), self.assertRaises(ValueError):
+                load_mission_from_dict(yaml.safe_load(
+                    f"steps: [{{x: 0.0, y: 0.0, backward: {value}}}]"))
 
         bad_hold = """
 mission: bad_hold

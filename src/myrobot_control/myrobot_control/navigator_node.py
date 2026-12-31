@@ -51,6 +51,7 @@ class NavigatorNode(Node):
 
         self.fsm = NavFSM(self._config)
         self._active_goal: _ActiveGoal | None = None
+        self._goal_limits = (0.0, 0.0)
 
         self._has_odom = False
         self._x = 0.0
@@ -96,7 +97,7 @@ class NavigatorNode(Node):
                 return SetParametersResult(successful=False, reason=f"Invalid value for {param.name}")
         with self._lock:
             self._config = replace(self._config, **updates)
-            self.fsm.update_config(self._config)
+            self.fsm.update_config(self._config.for_goal(*self._goal_limits))
         return SetParametersResult(successful=True)
 
     def _now_sec(self) -> float:
@@ -113,6 +114,10 @@ class NavigatorNode(Node):
             self._has_odom = True
 
     def _on_goal_request(self, goal_request) -> GoalResponse:
+        for value in (goal_request.v_max, goal_request.pos_tol):
+            if not math.isfinite(value) or value < 0.0:
+                self.get_logger().warn("Rejecting goal: v_max and pos_tol must be 0 or more.")
+                return GoalResponse.REJECT
         with self._lock:
             if self._active_goal is not None:
                 self.get_logger().warn("Rejecting goal: navigator_node is busy.")
@@ -144,7 +149,10 @@ class NavigatorNode(Node):
 
         with self._lock:
             self._active_goal = active
-            target = goal_handle.request.target_pose
+            request = goal_handle.request
+            target = request.target_pose
+            self._goal_limits = (float(request.v_max), float(request.pos_tol))
+            self.fsm.update_config(self._config.for_goal(*self._goal_limits))
             self.fsm.start(
                 target_x=target.x,
                 target_y=target.y,
@@ -152,6 +160,7 @@ class NavigatorNode(Node):
                 now_sec=self._now_sec(),
                 current_x=self._x if self._has_odom else None,
                 current_y=self._y if self._has_odom else None,
+                backward=bool(request.backward),
             )
 
         while rclpy.ok():
@@ -173,6 +182,7 @@ class NavigatorNode(Node):
             message = active.message
 
         result.success = status is StepStatus.SUCCEEDED
+        result.blocked = status is StepStatus.BLOCKED
         result.message = message or ("Target pose reached" if result.success else "Aborted")
 
         if status is StepStatus.SUCCEEDED:
@@ -216,6 +226,7 @@ class NavigatorNode(Node):
                 fb.distance_remaining = float(out.distance_remaining)
                 fb.heading_error = float(out.heading_error)
                 fb.current_state = out.state.name
+                fb.nearly_there = out.nearly_there
                 active.goal_handle.publish_feedback(fb)
 
             if out.status is not StepStatus.RUNNING:
