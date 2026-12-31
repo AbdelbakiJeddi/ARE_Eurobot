@@ -1,0 +1,130 @@
+tilt = total rocking (deg); mast = movement of the mast top (mm); Nmin = lightest wheel load (N);
+lost/slip = time a wheel is off the floor / traction is not enough (ms)
+
+[empty] drive 0.3 m/s, 0.2 m/s2 (now)
+   A  v4 high base, 1 front + 2 rear          tilt 0.05  mast  0.4  Nmin  20.2  lost    0  slip    0 
+   B  low base, 1 front + 2 rear              tilt 0.01  mast  0.0  Nmin  18.9  lost    0  slip    0 
+   C  FINAL low, 2 front + 2 rear, gap 0.8    tilt 0.00  mast  0.0  Nmin  18.0  lost    0  slip    0 
+   D  same, rear gap 0.3                      tilt 0.00  mast  0.0  Nmin   8.7  lost    0  slip    0 
+
+[empty] drive 0.8 m/s, 1.0 m/s2, sudden
+   A  v4 high base, 1 front + 2 rear          tilt 0.25  mast  1.8  Nmin  14.8  lost    0  slip    0 
+   B  low base, 1 front + 2 rear              tilt 0.04  mast  0.3  Nmin  17.2  lost    0  slip    0 
+   C  FINAL low, 2 front + 2 rear, gap 0.8    tilt 0.02  mast  0.2  Nmin  17.5  lost    0  slip    0 
+   D  same, rear gap 0.3                      tilt 0.02  mast  0.2  Nmin   8.6  lost    0  slip    0 
+
+[empty] drive 0.8 m/s, 1.0 m/s2, smooth
+   A  v4 high base, 1 front + 2 rear          tilt 0.15  mast  1.1  Nmin  17.8  lost    0  slip    0 
+   B  low base, 1 front + 2 rear              tilt 0.03  mast  0.2  Nmin  18.2  lost    0  slip    0 
+   C  FINAL low, 2 front + 2 rear, gap 0.8    tilt 0.01  mast  0.1  Nmin  18.0  lost    0  slip    0 
+   D  same, rear gap 0.3                      tilt 0.01  mast  0.1  Nmin   8.7  lost    0  slip    0 
+
+[empty] drive 0.8 m/s, 2.0 m/s2, sudden
+   A  v4 high base, 1 front + 2 rear          tilt 0.62  mast  4.6  Nmin   8.1  lost    0  slip    9 
+   B  low base, 1 front + 2 rear              tilt 0.16  mast  1.2  Nmin  11.3  lost    0  slip    0 
+   C  FINAL low, 2 front + 2 rear, gap 0.8    tilt 0.12  mast  0.9  Nmin  12.4  lost    0  slip    0 
+   D  same, rear gap 0.3                      tilt 0.04  mast  0.3  Nmin   8.5  lost    0  slip  800 
+
+[empty] curve: 1.0 m/s2 + 1.5 m/s2 sideways
+   A  v4 high base, 1 front + 2 rear          tilt 0.15  mast  1.1  Nmin  17.8  lost    0  slip    0 
+   B  low base, 1 front + 2 rear              tilt 0.04  mast  0.3  Nmin  16.1  lost    0  slip    0 
+   C  FINAL low, 2 front + 2 rear, gap 0.8    tilt 0.02  mast  0.1  Nmin  17.0  lost    0  slip    0 
+   D  same, rear gap 0.3                      tilt 0.01  mast  0.1  Nmin   7.8  lost    0  slip    0 
+
+[empty] 0.5 mm table joint at 0.5 m/s
+   A  v4 high base, 1 front + 2 rear          tilt 0.77  mast  5.8  Nmin   0.0  lost    4  slip    0 
+   B  low base, 1 front + 2 rear              tilt 0.48  mast  3.6  Nmin   0.0  lost    0  slip    0 
+   C  FINAL low, 2 front + 2 rear, gap 0.8    tilt 0.45  mast  3.4  Nmin   0.0  lost    3  slip    0 
+   D  same, rear gap 0.3                      tilt 0.29  mast  2.2  Nmin   0.0  lost   28  slip    0 
+
+[empty] 1 mm table joint at 0.5 m/s
+   A  v4 high base, 1 front + 2 rear          tilt 1.25  mast  9.3  Nmin   0.0  lost   21  slip    0 
+   B  low base, 1 front + 2 rear              tilt 1.03  mast  7.8  Nmin   0.0  lost   48  slip    0 
+   C  FINAL low, 2 front + 2 rear, gap 0.8    tilt 1.02  mast  7.6  Nmin   0.0  lost   53  slip    0 
+   D  same, rear gap 0.3                      tilt 0.80  mast  6.0  Nmin   0.0  lost   75  slip    0 
+
+[empty] 2 mm table joint at 0.5 m/s
+   A  v4 high base, 1 front + 2 rear          tilt 2.60  mast 19.5  Nmin   0.0  lost  151  slip    0 
+   B  low base, 1 front + 2 rear              tilt 2.41  mast 18.1  Nmin   0.0  lost  185  slip    0 
+   C  FINAL low, 2 front + 2 rear, gap 0.8    tilt 2.46  mast 18.5  Nmin   0.0  lost  168  slip    0 
+   D  same, rear gap 0.3                      tilt 2.23  mast 16.7  Nmin   0.0  lost  215  slip    0 
+
+[empty] emergency stop 4 m/s2
+   A  v4 high base, 1 front + 2 rear          tilt 0.69  mast  5.2  Nmin   0.0  lost   49  slip  192 
+   B  low base, 1 front + 2 rear              tilt 0.39  mast  2.9  Nmin   0.0  lost   15  slip  200 
+   C  FINAL low, 2 front + 2 rear, gap 0.8    tilt 0.32  mast  2.4  Nmin   0.0  lost    8  slip  200 
+   D  same, rear gap 0.3                      tilt 0.09  mast  0.7  Nmin   4.9  lost    0  slip  200 
+
+[3 boxes] drive 0.3 m/s, 0.2 m/s2 (now)
+   A  v4 high base, 1 front + 2 rear          tilt 0.06  mast  0.4  Nmin  18.9  lost    0  slip    0 
+   B  low base, 1 front + 2 rear              tilt 0.01  mast  0.1  Nmin  19.1  lost    0  slip    0 
+   C  FINAL low, 2 front + 2 rear, gap 0.8    tilt 0.00  mast  0.0  Nmin  18.2  lost    0  slip    0 
+   D  same, rear gap 0.3                      tilt 0.00  mast  0.0  Nmin   8.9  lost    0  slip    0 
+
+[3 boxes] drive 0.8 m/s, 1.0 m/s2, sudden
+   A  v4 high base, 1 front + 2 rear          tilt 0.26  mast  2.0  Nmin  13.1  lost    0  slip    0 
+   B  low base, 1 front + 2 rear              tilt 0.08  mast  0.6  Nmin  14.9  lost    0  slip    0 
+   C  FINAL low, 2 front + 2 rear, gap 0.8    tilt 0.05  mast  0.4  Nmin  15.9  lost    0  slip    0 
+   D  same, rear gap 0.3                      tilt 0.02  mast  0.2  Nmin   8.7  lost    0  slip    0 
+
+[3 boxes] drive 0.8 m/s, 1.0 m/s2, smooth
+   A  v4 high base, 1 front + 2 rear          tilt 0.16  mast  1.2  Nmin  16.4  lost    0  slip    0 
+   B  low base, 1 front + 2 rear              tilt 0.05  mast  0.4  Nmin  17.0  lost    0  slip    0 
+   C  FINAL low, 2 front + 2 rear, gap 0.8    tilt 0.03  mast  0.3  Nmin  16.7  lost    0  slip    0 
+   D  same, rear gap 0.3                      tilt 0.01  mast  0.1  Nmin   8.9  lost    0  slip    0 
+
+[3 boxes] drive 0.8 m/s, 2.0 m/s2, sudden
+   A  v4 high base, 1 front + 2 rear          tilt 0.55  mast  4.1  Nmin   5.9  lost    0  slip   23 
+   B  low base, 1 front + 2 rear              tilt 0.21  mast  1.6  Nmin   8.3  lost    0  slip   13 
+   C  FINAL low, 2 front + 2 rear, gap 0.8    tilt 0.16  mast  1.2  Nmin   9.5  lost    0  slip   12 
+   D  same, rear gap 0.3                      tilt 0.04  mast  0.3  Nmin   8.6  lost    0  slip  800 
+
+[3 boxes] curve: 1.0 m/s2 + 1.5 m/s2 sideways
+   A  v4 high base, 1 front + 2 rear          tilt 0.16  mast  1.2  Nmin  16.4  lost    0  slip    0 
+   B  low base, 1 front + 2 rear              tilt 0.05  mast  0.4  Nmin  15.5  lost    0  slip    0 
+   C  FINAL low, 2 front + 2 rear, gap 0.8    tilt 0.03  mast  0.3  Nmin  16.7  lost    0  slip    0 
+   D  same, rear gap 0.3                      tilt 0.02  mast  0.1  Nmin   7.9  lost    0  slip  333 
+
+[3 boxes] 0.5 mm table joint at 0.5 m/s
+   A  v4 high base, 1 front + 2 rear          tilt 0.78  mast  5.9  Nmin   0.0  lost   10  slip    0 
+   B  low base, 1 front + 2 rear              tilt 0.53  mast  4.0  Nmin   0.0  lost    4  slip    0 
+   C  FINAL low, 2 front + 2 rear, gap 0.8    tilt 0.49  mast  3.7  Nmin   0.0  lost    6  slip    0 
+   D  same, rear gap 0.3                      tilt 0.30  mast  2.2  Nmin   0.0  lost   28  slip    0 
+
+[3 boxes] 1 mm table joint at 0.5 m/s
+   A  v4 high base, 1 front + 2 rear          tilt 1.41  mast 10.6  Nmin   0.0  lost   28  slip    0 
+   B  low base, 1 front + 2 rear              tilt 1.12  mast  8.4  Nmin   0.0  lost   49  slip    0 
+   C  FINAL low, 2 front + 2 rear, gap 0.8    tilt 1.09  mast  8.2  Nmin   0.0  lost   57  slip    0 
+   D  same, rear gap 0.3                      tilt 0.85  mast  6.4  Nmin   0.0  lost   79  slip    0 
+
+[3 boxes] 2 mm table joint at 0.5 m/s
+   A  v4 high base, 1 front + 2 rear          tilt 2.87  mast 21.5  Nmin   0.0  lost  175  slip    0 
+   B  low base, 1 front + 2 rear              tilt 2.67  mast 20.0  Nmin   0.0  lost  181  slip    0 
+   C  FINAL low, 2 front + 2 rear, gap 0.8    tilt 2.65  mast 19.9  Nmin   0.0  lost  176  slip    0 
+   D  same, rear gap 0.3                      tilt 2.39  mast 17.9  Nmin   0.0  lost  222  slip    0 
+
+[3 boxes] emergency stop 4 m/s2
+   A  v4 high base, 1 front + 2 rear          tilt 0.84  mast  6.3  Nmin   0.0  lost   93  slip  195 
+   B  low base, 1 front + 2 rear              tilt 0.49  mast  3.7  Nmin   0.0  lost   43  slip  200 
+   C  FINAL low, 2 front + 2 rear, gap 0.8    tilt 0.40  mast  3.0  Nmin   0.0  lost   39  slip  200 
+   D  same, rear gap 0.3                      tilt 0.15  mast  1.1  Nmin   2.2  lost    0  slip  200 
+
+FINAL layout, smooth start, 0.8 m/s, rising acceleration
+   empty    0.5 m/s2                          tilt 0.01  mast  0.1  Nmin  18.1  lost    0  slip    0 
+   empty    1.0 m/s2                          tilt 0.01  mast  0.1  Nmin  18.0  lost    0  slip    0 
+   empty    1.5 m/s2                          tilt 0.04  mast  0.3  Nmin  16.2  lost    0  slip    0 
+   empty    2.0 m/s2                          tilt 0.08  mast  0.6  Nmin  14.5  lost    0  slip    0 
+   empty    2.5 m/s2                          tilt 0.10  mast  0.8  Nmin  13.1  lost    0  slip    0 
+   empty    3.0 m/s2                          tilt 0.14  mast  1.0  Nmin  11.2  lost    0  slip  188 
+   3 boxes 0.5 m/s2                           tilt 0.01  mast  0.1  Nmin  18.2  lost    0  slip    0 
+   3 boxes 1.0 m/s2                           tilt 0.03  mast  0.3  Nmin  16.7  lost    0  slip    0 
+   3 boxes 1.5 m/s2                           tilt 0.06  mast  0.5  Nmin  15.1  lost    0  slip    0 
+   3 boxes 2.0 m/s2                           tilt 0.10  mast  0.8  Nmin  13.0  lost    0  slip    0 
+   3 boxes 2.5 m/s2                           tilt 0.14  mast  1.0  Nmin  11.0  lost    0  slip  212 
+   3 boxes 3.0 m/s2                           tilt 0.17  mast  1.3  Nmin   9.0  lost    0  slip  208 
+
+FINAL layout, 3 boxes, 1.0 m/s2, softer or harder tyre
+   tyre 15 N/mm                               tilt 0.01  mast  0.1  Nmin   7.3  lost    0  slip    0 
+   tyre 25 N/mm                               tilt 0.01  mast  0.1  Nmin  11.9  lost    0  slip    0 
+   tyre 40 N/mm                               tilt 0.03  mast  0.3  Nmin  16.7  lost    0  slip    0 
+   tyre 80 N/mm                               tilt 0.07  mast  0.6  Nmin  16.8  lost    0  slip    0 

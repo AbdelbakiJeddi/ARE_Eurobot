@@ -3,26 +3,23 @@
 
     freecadcmd make_urdf.py          (AppImage: freecad freecadcmd make_urdf.py)
 
-Reads robot_v4_low_base.step, sorts its named parts into links and writes, in src/myrobot_description:
+Reads ../robot_v4_low_base/assembly/robot_v4_low_base.step, sorts its named parts into links and writes, in src/myrobot_description:
     meshes/robot_base/*.stl
     urdf/robot/robot_base_cad.xacro   body, wheels, casters, IMU and lidar frames
     urdf/robot/gripper_cad.xacro      lift, wrist with the vacuum head, side arms, Grail fork
 
-The design itself is made in the folder robot_v4_low_base. If that folder sits next to this repository,
-its STEP file, FreeCAD file and pictures are copied here first, so one run brings everything up to date.
+The design itself is made in cad/robot_v4_low_base: change it there, then run this.
 
 CAD axes: x forward, y left, z up, mm. 0 = floor under the middle of the wheel axle = base_footprint.
 """
-import math, os, shutil, sys
+import math, os, sys
 import FreeCAD as App, Import, MeshPart, Part
 V = App.Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-STEP = os.path.join(HERE, "robot_v4_low_base.step")
-DESIGN = os.path.normpath(os.path.join(HERE, "../../../robot_v4_low_base"))
+STEP = os.path.normpath(os.path.join(HERE, "../robot_v4_low_base/assembly/robot_v4_low_base.step"))
 PACKAGE = os.path.normpath(os.path.join(HERE, "../../src/myrobot_description"))
 MESHES = os.path.join(PACKAGE, "meshes/robot_base")
-PICTURES = ("1_robot_parked", "2_holding_3_boxes", "3_turning_the_boxes", "5_base_from_below_four_casters")
 
 # ---- What the STEP file does not say (mm) ---------------------------------------------------------
 GRIP_X = 161.0                      # near face of the boxes when the cups hold them
@@ -140,10 +137,6 @@ def frame(name): return '  <link name="%s"/>\n\n' % name
 
 
 # ---- Read the CAD ---------------------------------------------------------------------------------
-if os.path.isdir(DESIGN):
-    for kind in ("step", "FCStd"): shutil.copyfile(DESIGN + "/assembly/robot_v4_low_base." + kind, HERE + "/robot_v4_low_base." + kind)
-    os.makedirs(HERE + "/renders", exist_ok=True)
-    for p in PICTURES: shutil.copyfile(DESIGN + "/renders/%s.png" % p, HERE + "/renders/%s.png" % p)
 doc = App.newDocument("robot"); Import.insert(STEP, doc.Name)
 parts = {o.Label: o.Shape for o in doc.Objects if o.TypeId == "Part::Feature" and o.Shape.Solids}
 links = {}

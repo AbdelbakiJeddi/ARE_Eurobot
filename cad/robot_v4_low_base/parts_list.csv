@@ -1,0 +1,91 @@
+﻿For,How to get it,Part,Quantity,Details,"Price each, TND (seen 23 Dec 2026)",Shop page
+Robot,3D print,Beacon mast,1,"PETG, 4 walls, 20% infill",,
+Robot,3D print,Belt idler mount,1,"PETG, 4 walls, 40% infill",,
+Robot,3D print,Front lift carriage,1,"PETG, 4 walls, 30% infill",,
+Robot,3D print,Graal,1,"PLA, 2 walls, 10% infill",,
+Robot,3D print,Graal fork,1,"PETG, 8 walls, 100% infill. New shape. Two M3 x 8 screws adjust it",,
+Robot,3D print,Mast cap,1,"PETG, 4 walls, 30% infill",,
+Robot,3D print,One-way roof flap,2,"PETG, 4 walls, 60% infill. New shape: left and right are different. Print standing up",,
+Robot,3D print,Rod socket,4,"PETG, 4 walls, 50% infill",,
+Robot,3D print,Roof flap rail,2,"PETG, 4 walls, 40% infill",,
+Robot,3D print,Wrist hub,1,"PETG, 5 walls, 60% infill",,
+Robot,Laser cut,Base plate,1,"Birch plywood, 6 mm, new low plate: base_plate_low",,
+Robot,Laser cut,Corner panel,4,"Birch plywood, 3 mm",,
+Robot,Laser cut,Deck,1,"Birch plywood, 6 mm",,
+Robot,Laser cut,Front panel,1,"Birch plywood, 3 mm, new in v4",,
+Robot,Laser cut,Rear panel,1,"Birch plywood, 3 mm, new: two halves, open up to the roof",,
+Robot,Laser cut,Rear panel strip,1,"Birch plywood, 3 mm. Joins the two halves on the outside. Sand the lower edge to a 3 mm slope that faces the robot; 4 x M3 x 10 with nuts",,
+Robot,Laser cut,Roof,1,"Birch plywood, 6 mm",,
+Robot,Laser cut,Side panel,2,"Birch plywood, 3 mm, new holes and slot for the side arms",,
+Robot,Buy,20x20 aluminium profile,4,"Aluminium profile 20 x 20, slot 6, length 286",from 29,https://seli.tn/product-category/profile-aluminium-et-accessoires/profile-aluminium/
+Robot,Buy,20x20 aluminium profile,1,"Aluminium profile 20 x 20, slot 6, length 337",from 29,https://seli.tn/product-category/profile-aluminium-et-accessoires/profile-aluminium/
+Robot,Buy,BTS7960 motor driver,2,BTS7960 43 A module,20.5,https://souilah-electronique.tn/182-controleurs-de-moteurs
+Robot,Buy,L298N motor driver,2,"43 x 43 mm module. 1 for the Grail lift motor, 1 for the three pumps and valves",,
+Robot,Buy,Ball bearing 6806,1,"6806-2RS, 30 x 42 x 7",,
+Robot,Buy,Corner bracket 20,7,"Corner bracket for 20 x 20 profile, slot 6",,
+Robot,Buy,Distance sensor,6,VL53L1X or VL53L0X module,20,https://souilah-electronique.tn/accueil/2077-gy-530-vl53l0x-module-telemetre-laser-temps-de-vol-i2c.html
+Robot,Buy,Emergency stop,1,"Emergency stop button, 40 mm red head, 22 mm hole, normally closed",28,https://2btrading.tn/accueil/5149-bouton-d-arret-d-urgence-np2.html
+Robot,Buy,GT2 belt,1,"GT2 belt, 6 mm wide, about 0.75 m",5.8 per m,https://tuni-smart-innovation.com/collections/cnc-impression-3d
+Robot,Buy,GT2 pulley 16 teeth,1,"GT2 pulley, 16 teeth, 6 mm belt, bore 3",,
+Robot,Buy,GT2 pulley 16 teeth,1,"GT2 pulley, 16 teeth, 6 mm belt, bore 5",,
+Robot,Buy,Guide rod 8 mm,2,"Smooth rod 8 mm, length 200",,
+Robot,Buy,JGB37-520 gear motor,2,"JGB37-520 12 V, encoder",yours,
+Robot,Buy,Lead screw T8,1,"T8 lead screw, lead 8, length 150",,
+Robot,Buy,Lead screw nut,1,"T8 flange nut, lead 8",7.3,https://tuni-smart-innovation.com/collections/cnc-impression-3d
+Robot,Buy,LiFePO4 battery,1,"LiFePO4 4S, 12.8 V, about 3 Ah",180 for a 12 V Li-ion pack with charger,https://2btrading.tn/batteries-et-chargeurs/5506-batterie-lithium-ion-rechargeable-12v-6800mah-avec-bms-avec-chargeur-126v.html
+Robot,Buy,Linear bearing LM8UU,4,LM8UU,,
+Robot,Buy,MG996R servo,3,1 for the wrist (180 degrees). 2 for the side arms: must really turn 180 degrees,20,https://souilah-electronique.tn/moteurs/144-servomoteur-pro-mg996r.html
+Robot,Buy,Motor bracket,2,JGB37 L bracket,yours,
+Robot,Buy,N20 gear motor,1,N20 12 V 100 rpm with encoder,"14 without encoder, 50 with",https://didactico.tn/produit/moteur-12v-n20-300rpm-avec-encodeur/
+Robot,Buy,NEMA 17 stepper,1,"NEMA 17 stepper, 40 mm, 1.5 A",35,https://souilah-electronique.tn/115-moteurs?page=2
+Robot,Buy,Pico control board,1,"70 x 50 perfboard: Pi Pico, A4988, PCA9685, 5 MOSFETs",47 for the Pico and the PCA9685,https://www.didactico.tn/produit/carte-raspberry-pi-pico-32bit/
+Robot,Buy,RPLIDAR A1,1,SLAMTEC RPLIDAR A1M8,yours,
+Robot,Buy,Raspberry Pi 5,1,Raspberry Pi 5 with active cooler,505,https://souilah-electronique.tn/201-raspberry-pi
+Robot,Buy,Servo horn disc,1,"25T metal servo disc, 20 mm, M3",,
+Robot,Buy,Shaft coupler 5 to 8,1,"Flexible coupler 5 x 8 mm, 19 x 25",5.7,https://tuni-smart-innovation.com/collections/cnc-impression-3d
+Robot,Buy,Steel pin,2,"Pin 3 mm, length 79",,
+Robot,Buy,Steel pin,1,"Pin 5 mm, length 20",,
+Robot,Buy,Step-down converter 5 V,2,5 V 5 A step-down module,,
+Robot,Buy,Vacuum pump 12 V,3,"One per box. Mini vacuum pump, type 370, 12 V, -50 kPa or better","19 for a type 370 (test that it pulls -50 kPa first), or 89 for one rated 66 kPa",https://souilah-electronique.tn/307-pompes
+Robot,Buy,Vent valve 12 V,3,"One per box. Mini solenoid valve, 3-way, 12 V, 4 mm hose",16,https://2btrading.tn/moteur-servo-pompe/4173-fa0520f-mini-electrovanne-2-positions-12v-solenoide-.html
+Three PAMIs,3D print,PAMI chassis,3,"PETG, 4 walls, 40% infill",,
+Three PAMIs,3D print,PAMI lid,3,"PLA, 4 walls, 60% infill",,
+Three PAMIs,3D print,PAMI shelf,3,"PETG, 4 walls, 40% infill",,
+Three PAMIs,3D print,PAMI tower,3,"PLA, 4 walls, 15% infill",,
+Three PAMIs,Buy,Ball caster W420,3,"Ball caster W420, 20 mm high, two holes 40 mm apart",3,https://didactico.tn/produit/mini-roue-libre-w420/
+Three PAMIs,Buy,Distance sensor,3,VL53L1X or VL53L0X module,20,https://souilah-electronique.tn/accueil/2077-gy-530-vl53l0x-module-telemetre-laser-temps-de-vol-i2c.html
+Three PAMIs,Buy,Emergency stop,3,"Emergency stop button, 40 mm red head, 22 mm hole, normally closed",28,https://2btrading.tn/accueil/5149-bouton-d-arret-d-urgence-np2.html
+Three PAMIs,Buy,Line sensor,6,"TCRT5000 line sensor module, 32 x 14",4.5,https://didactico.tn/produit/capteur-infrarouge-tcrt5000
+Three PAMIs,Buy,"N20 gear motor, no encoder",6,"N20 gear motor, 6 V, 200 rpm, 3 mm D shaft",14,https://souilah-electronique.tn/115-moteurs?page=2
+Three PAMIs,Buy,PAMI board,3,"50 x 70 perfboard with ESP32, TB6612 motor driver and GY-521 gyro",48.5 for the three modules,https://souilah-electronique.tn/322-esp32-esp8266
+Three PAMIs,Buy,Six AA cells,3,"Holder for 6 AA cells, 61 x 48 x 29, with 6 alkaline cells","about 11 for the six cells, holder not priced",https://www.tunisianet.com.tn/piles/92608-4-pile-camelion-lr6-alkaline-aa.html
+Three PAMIs,Buy,Small wheel 41 mm,6,"Wheel 41 x 20 mm, 3 mm bore, for N20 motors (or make them: simple_wheels, 41)",1.5,https://didactico.tn/produit/roue-jaune-410/
+Three PAMIs,Buy,M3 screws,1 box,2.6 mm holes take M3 straight into the plastic,,
+Robot,3D print,Camera bracket,1,PETG,,
+Robot,3D print,Panel stand-off,6,PETG,,
+Robot,3D print,"Caster spacer, front",2,PETG,,
+Robot,3D print,"Caster spacer, rear",2,"PETG, 0.8 mm thicker",,
+Robot,3D print,"Graal motor mount, low",1,"PETG, 4 walls, 40% infill",,
+Robot,3D print,"Graal bay guide, low, left and right",2,PETG,,
+Robot,3D print,Wheel hub 66,2,PETG,,
+Robot,3D print,"Wheel mould 66, base and ring",1,PLA,,
+Robot,Buy,CY-15A ball caster,4,"21 mm high, two holes 40 mm apart. Front pair touches the table, rear pair hangs 0.8 mm above it",,
+Robot,Buy,Flange coupling 6 mm,2,4 x M3 on 16 mm; measure before printing the hubs,,
+Robot,Buy,Silicone Shore 35A-40A,1,about 25 g per 66 mm wheel,,
+Robot,Buy,Camera Module 3 Wide,1,"with 500 mm cable, 22-pin end for the Pi 5",,
+Robot,Laser cut,Vacuum head plate,1,"Birch plywood, 6 mm",,
+Robot,Laser cut,Vacuum head spacer,1,"Birch plywood, 6 mm, round, 46 mm",,
+Robot,Laser cut,Vacuum head rail layer,4,"Birch plywood, 6 mm. Two layers on each side of the plate",,
+Robot,3D print,"Side arm, left and right",2,"PETG, 5 walls, 40% infill, flat on the back, 233 mm long",,
+Robot,3D print,"Arm servo bracket, left and right",2,"PETG, 5 walls, 40% infill",,
+Robot,3D print,"Arm top bracket, left and right",2,"PETG, 5 walls, 40% infill",,
+Robot,Buy,Suction cup 20 mm,6,"2 per box. Bellows cup 20 mm, silicone, M5 male thread, about 20 mm high. Buy 2 spare. Measure one before you cut the head plate",,
+Robot,Buy,Hose elbow M5,6,"M5 female thread for the cup, for 4 mm hose, at most 8 mm deep behind the plate, with thread seal",,
+Robot,Buy,Vacuum sensor,3,"Analog, 0 to -100 kPa, 4 mm hose, output below 3.3 V. One per box",,
+Robot,Buy,Hose 4 mm and T pieces,1,"About 4 m of soft hose, 4 mm inside, and 6 T pieces: 1 for the two cups and 1 for the sensor of each box. Leave a loop for 105 mm of lift and 90 degrees of turn",,
+Robot,Buy,"Spiral wrap, stick-on clip, thin elastic cord",1,Keep the three hoses in one bundle and hold the loop back over the battery,,
+Robot,Buy,Rubber D seal 14 x 12,1,"Hollow, self-adhesive door seal, 6 pieces of 45 mm for the arms",,
+Robot,Buy,Rubber strip 2 mm,1,4 pieces 9 x 165 mm: two layers glued on each rail of the vacuum head,,
+Robot,Buy,Servo horn disc for the arms,2,"25T, 20 mm, M3",,
+Robot,Buy,Steel pin 5 x 30,2,Top hinge of the side arms,,
+Robot,Buy,"Screws, nuts and washers",1,"M3, M4, M5 assortment; one M6 x 25 with nut for the wheel mould",,

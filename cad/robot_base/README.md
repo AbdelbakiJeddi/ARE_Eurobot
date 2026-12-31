@@ -1,30 +1,28 @@
-# Robot CAD (Eurobot 2027)
+# Robot model for ROS, made from the CAD (Eurobot 2027)
 
 The final robot: low base, four ball casters, a vacuum head on a lift, two side arms, and the Grail fork.
 Checked on the computer only. Nothing is built yet, so measure the real parts.
 
 | | |
 |---|---|
-| ![Parked](renders/1_robot_parked.png) | ![Holding three boxes](renders/2_holding_3_boxes.png) |
-| ![Turning the boxes](renders/3_turning_the_boxes.png) | ![From below](renders/5_base_from_below_four_casters.png) |
+| ![Parked](../robot_v4_low_base/renders/1_robot_parked.png) | ![Holding three boxes](../robot_v4_low_base/renders/2_holding_3_boxes.png) |
+| ![Turning the boxes](../robot_v4_low_base/renders/3_turning_the_boxes.png) | ![From below](../robot_v4_low_base/renders/5_base_from_below_four_casters.png) |
 
 | File | What |
 |---|---|
-| `robot_v4_low_base.step` | The whole robot, 145 named parts, arms parked |
-| `robot_v4_low_base.FCStd` | The same robot, to open in FreeCAD |
-| `make_urdf.py` | Makes the ROS robot model from that file |
-| `renders/` | Pictures |
-
-The design itself, with the print files, laser files and parts list, is in the team's CAD folder `robot_v4_low_base`. That folder is not in this repository.
+| `make_urdf.py` | Makes the ROS robot model from the CAD |
+| [`../robot_v4_low_base/`](../robot_v4_low_base/README.md) | The design itself: whole robot (STEP and FreeCAD), print files, laser files, parts list, build script |
 
 ## After a design change
+
+In this folder:
 
 ```bash
 freecadcmd make_urdf.py          # here: freecad freecadcmd make_urdf.py
 bash ../../tools/run_tests.sh
 ```
 
-If `robot_v4_low_base` sits next to this repository, the script first copies the new STEP file, FreeCAD file and pictures from it. It then writes, in `src/myrobot_description` (do not edit these by hand):
+The script reads `../robot_v4_low_base/assembly/robot_v4_low_base.step` and writes, in `src/myrobot_description` (do not edit these by hand):
 
 - `meshes/robot_base/*.stl`
 - `urdf/robot/robot_base_cad.xacro`: body, wheels, casters, IMU and lidar frames
