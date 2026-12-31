@@ -165,6 +165,7 @@ def run_goal(
     heading_kick: tuple | None = None,
     start: tuple | None = None,
     on_tick=None,
+    backward: bool = False,
 ) -> SimResult:
     """Drive `fsm` toward `goal` on `robot`. `heading_kick` is (time_s, angle_rad)."""
     if start is not None:
@@ -174,7 +175,10 @@ def run_goal(
     t = 0.0
     kicked = False
 
-    fsm.start(goal[0], goal[1], goal[2], now_sec=0.0, current_x=robot.odom_x, current_y=robot.odom_y)
+    fsm.start(
+        goal[0], goal[1], goal[2], now_sec=0.0,
+        current_x=robot.odom_x, current_y=robot.odom_y, backward=backward,
+    )
 
     while True:
         out = fsm.step(robot.odom_x, robot.odom_y, robot.yaw, robot.v_meas, robot.yaw_rate, 0.0, t, dt)

@@ -1,20 +1,33 @@
 #!/usr/bin/env python3
 """Sequential YAML mission runner driving /navigate_to_pose."""
 
+from functools import partial
 import math
 import threading
 
 from geometry_msgs.msg import Pose2D
 from myrobot_interfaces.action import NavigateToPose
+from myrobot_interfaces.srv import MeasureWall
+from nav_msgs.msg import Odometry
 import rclpy
 from rclpy.action import ActionClient
-from rclpy.callback_groups import ReentrantCallbackGroup
+from rclpy.callback_groups import MutuallyExclusiveCallbackGroup, ReentrantCallbackGroup
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
+from rclpy.qos import qos_profile_sensor_data
+from rclpy.time import Time
 from std_msgs.msg import String
 from std_srvs.srv import Trigger
 
+from myrobot_control.approach import ApproachConfig, SkipWall, line_up, touch
 from myrobot_control.mission import Mission, MissionStep, load_mission_file
+
+APPROACH_WALL = "APPROACH_WALL"
+STAND_STILL = 0.3
+MEASURE_TIMEOUT = 4.0
+ODOM_TIMEOUT = 0.5
+BLOCKED_WAIT = 1.0
+BLOCKED_RETRIES = 3
 
 
 class MissionRunnerNode(Node):
@@ -37,10 +50,29 @@ class MissionRunnerNode(Node):
         self._holding = False
         self._hold_timer = None
         self._active_goal_handle = None
+        self._run = 0
+        self._wall_missing = False
+        self._nearly_there = False
+        self._measure_timer = None
+        self._pose = None
+        self._pose_ns = 0
+
+        defaults = ApproachConfig()
+        self._approach = ApproachConfig(**{
+            name: float(self.declare_parameter(name, getattr(defaults, name)).value)
+            for name in ApproachConfig.__dataclass_fields__
+        })
 
         self._status_pub = self.create_publisher(String, "/mission/status", 10)
         self._action_client = ActionClient(
             self, NavigateToPose, "/navigate_to_pose", callback_group=self._cb_group
+        )
+        self._wall_client = self.create_client(
+            MeasureWall, "/vision/measure_wall", callback_group=self._cb_group
+        )
+        self._measure_group = MutuallyExclusiveCallbackGroup()
+        self.create_subscription(
+            Odometry, "/odom", self._on_odom, qos_profile_sensor_data, callback_group=self._cb_group
         )
         self.create_service(
             Trigger, "/mission/start", self._on_start_service, callback_group=self._cb_group
@@ -104,7 +136,9 @@ class MissionRunnerNode(Node):
                 return (False, "Mission already running")
             self._cancel_hold_timer_locked()
             self._running = True
+            self._run += 1
             self._step_idx = 0
+            self._wall_missing = False
 
         self.get_logger().info(f"Starting mission '{self._mission.name}'.")
         if not self._action_client.wait_for_server(timeout_sec=self.server_timeout):
@@ -121,6 +155,7 @@ class MissionRunnerNode(Node):
     def _abort_mission(self, reason: str) -> str:
         with self._lock:
             self._cancel_hold_timer_locked()
+            self._cancel_measure_timer_locked()
             gh = self._active_goal_handle
             self._active_goal_handle = None
             self._running = False
@@ -137,10 +172,30 @@ class MissionRunnerNode(Node):
             self._hold_timer.cancel()
             self._hold_timer = None
 
+    def _cancel_measure_timer_locked(self) -> None:
+        if self._measure_timer is not None:
+            self._measure_timer.cancel()
+            self._measure_timer = None
+
+    def _on_odom(self, msg: Odometry) -> None:
+        p, q = msg.pose.pose.position, msg.pose.pose.orientation
+        yaw = math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
+        self._pose = (p.x, p.y, yaw)
+        self._pose_ns = self.get_clock().now().nanoseconds
+
     def _dispatch_current_step(self) -> None:
         with self._lock:
             if not self._running or self._mission is None:
                 return
+            skipped = []
+            while self._wall_missing and self._step_idx < len(self._mission.steps):
+                step = self._mission.steps[self._step_idx]
+                if step.task is None or step.task == APPROACH_WALL:
+                    break
+                skipped.append(step.name)
+                self._step_idx += 1
+            if skipped:
+                self.get_logger().warn(f"No stones, skipping: {', '.join(skipped)}")
             if self._step_idx >= len(self._mission.steps):
                 name = self._mission.name
                 self._running = False
@@ -159,49 +214,181 @@ class MissionRunnerNode(Node):
         )
         self._publish_status(f"RUNNING:{idx + 1}/{total}:{step.name}")
 
-        goal = NavigateToPose.Goal()
-        goal.target_pose = Pose2D(x=step.x, y=step.y, theta=step.yaw)
-        future = self._action_client.send_goal_async(
-            goal, feedback_callback=self._on_feedback
+        if step.task not in (None, APPROACH_WALL):
+            self.get_logger().warn(f"Task '{step.task}' is not implemented: only driving there.")
+        self._drive_to(
+            step.x, step.y, step.yaw, self._on_waypoint_reached, backward=step.backward
         )
-        future.add_done_callback(self._on_goal_response)
 
-    def _on_goal_response(self, future) -> None:
-        goal_handle = future.result()
-        if not goal_handle.accepted:
-            self._abort_mission("Navigator rejected goal")
-            return
+    def _drive_to(
+        self,
+        x: float,
+        y: float,
+        yaw: float,
+        then,
+        v_max: float = 0.0,
+        pos_tol: float = 0.0,
+        backward: bool = False,
+    ) -> None:
+        goal = NavigateToPose.Goal()
+        goal.target_pose = Pose2D(x=x, y=y, theta=yaw)
+        goal.v_max = v_max
+        goal.pos_tol = pos_tol
+        goal.backward = backward
+        self._send_goal(goal, then, BLOCKED_RETRIES)
 
+    def _send_goal(self, goal, then, retries: int) -> None:
         with self._lock:
             if not self._running:
-                goal_handle.cancel_goal_async()
                 return
-            self._active_goal_handle = goal_handle
+            run = self._run
+            self._nearly_there = False
+        future = self._action_client.send_goal_async(
+            goal, feedback_callback=partial(self._on_feedback, run)
+        )
+        future.add_done_callback(partial(self._on_goal_response, run, goal, then, retries))
+
+    def _on_goal_response(self, run: int, goal, then, retries: int, future) -> None:
+        goal_handle = future.result()
+        with self._lock:
+            current = self._running and run == self._run
+            if current and goal_handle.accepted:
+                self._active_goal_handle = goal_handle
+        if not goal_handle.accepted:
+            if current:
+                self._abort_mission("Navigator rejected goal")
+            return
+        if not current:
+            goal_handle.cancel_goal_async()
+            return
 
         result_future = goal_handle.get_result_async()
-        result_future.add_done_callback(self._on_goal_result)
+        result_future.add_done_callback(partial(self._on_goal_result, run, goal, then, retries))
 
-    def _on_feedback(self, feedback_msg) -> None:
+    def _on_feedback(self, run: int, feedback_msg) -> None:
         fb = feedback_msg.feedback
+        with self._lock:
+            arriving = (
+                fb.nearly_there and not self._nearly_there and self._running and run == self._run
+            )
+            if arriving:
+                self._nearly_there = True
+                name = self._mission.steps[self._step_idx].name
+        if arriving:
+            self._publish_status(f"NEARLY_THERE:{name}")
         self.get_logger().info(
             f"[{fb.current_state}] dist={fb.distance_remaining:.2f}m "
             f"err={math.degrees(fb.heading_error):.1f}deg",
             throttle_duration_sec=2.0,
         )
 
-    def _on_goal_result(self, future) -> None:
+    def _on_goal_result(self, run: int, goal, then, retries: int, future) -> None:
         result = future.result().result
         with self._lock:
-            if not self._running or self._mission is None:
+            if not self._running or run != self._run:
                 return
             self._active_goal_handle = None
-            idx = self._step_idx
-            total = len(self._mission.steps)
-            step = self._mission.steps[idx]
+            step = self._mission.steps[self._step_idx]
 
+        if result.blocked and retries > 0:
+            self._wait_and_retry(step.name, partial(self._send_goal, goal, then, retries - 1))
+            return
         if not result.success:
             self._abort_mission(f"Step '{step.name}' failed: {result.message}")
             return
+        then()
+
+    def _wait_and_retry(self, name: str, retry) -> None:
+        def go() -> None:
+            with self._lock:
+                self._cancel_hold_timer_locked()
+            retry()
+
+        with self._lock:
+            if not self._running:
+                return
+            self._hold_timer = self.create_timer(BLOCKED_WAIT, go, callback_group=self._cb_group)
+        self._publish_status(f"BLOCKED:{name}")
+
+    def _on_waypoint_reached(self) -> None:
+        if self._mission.steps[self._step_idx].task == APPROACH_WALL:
+            self._measure_wall(partial(self._go_to_wall, line_up, self._on_lined_up))
+        else:
+            self._finish_step()
+
+    def _on_lined_up(self) -> None:
+        self._measure_wall(partial(self._go_to_wall, touch, self._on_wall_touched))
+
+    def _on_wall_touched(self) -> None:
+        self._wall_missing = False
+        self._finish_step()
+
+    def _go_to_wall(self, plan, then, wall) -> None:
+        if (self.get_clock().now().nanoseconds - self._pose_ns) * 1e-9 > ODOM_TIMEOUT:
+            self._abort_mission("No fresh /odom for the wall position")
+            return
+        self.get_logger().info(f"Camera: {wall.message}")
+        try:
+            move = plan(self._pose, wall, self._approach)
+        except SkipWall as reason:
+            self._skip_wall(str(reason))
+            return
+        self._drive_to(move.x, move.y, move.yaw, then, move.v_max, move.pos_tol)
+
+    def _skip_wall(self, reason: str) -> None:
+        with self._lock:
+            if not self._running:
+                return
+            name = self._mission.steps[self._step_idx].name
+            self._wall_missing = True
+            self._step_idx += 1
+        self.get_logger().warn(f"Skipping '{name}': {reason}")
+        self._publish_status(f"SKIPPED:{name}:{reason}")
+        self._dispatch_current_step()
+
+    def _measure_wall(self, then) -> None:
+        stopped = self.get_clock().now().nanoseconds + int(STAND_STILL * 1e9)
+        deadline = stopped + int(MEASURE_TIMEOUT * 1e9)
+        problem = "vision_node is not running (launch_camera:=true)"
+        answer = None
+
+        def ask() -> None:
+            nonlocal answer, problem
+            now = self.get_clock().now().nanoseconds
+            wall = None
+            if answer is not None and answer.done():
+                wall, answer = answer.result(), None
+                if not wall.success:
+                    problem, wall = wall.message, None
+                elif Time.from_msg(wall.header.stamp).nanoseconds < stopped:
+                    problem, wall = "no new picture since the robot stopped", None
+            if wall is None and now <= deadline:
+                if answer is None and now >= stopped and self._wall_client.service_is_ready():
+                    problem = "vision_node does not answer"
+                    answer = self._wall_client.call_async(MeasureWall.Request())
+                return
+            with self._lock:
+                if self._measure_timer is not timer:
+                    return
+                self._cancel_measure_timer_locked()
+            if wall is None:
+                self._abort_mission(f"Camera cannot measure: {problem}")
+            else:
+                then(wall)
+
+        with self._lock:
+            if not self._running:
+                return
+            timer = self.create_timer(0.05, ask, callback_group=self._measure_group)
+            self._measure_timer = timer
+
+    def _finish_step(self) -> None:
+        with self._lock:
+            if not self._running:
+                return
+            idx = self._step_idx
+            total = len(self._mission.steps)
+            step = self._mission.steps[idx]
 
         self.get_logger().info(f"Reached [{idx + 1}/{total}] '{step.name}'.")
         if step.hold > 0.0:

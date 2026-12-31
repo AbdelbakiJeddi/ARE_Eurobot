@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum, auto
 import math
 
@@ -29,12 +29,13 @@ class StepStatus(Enum):
     SUCCEEDED = auto()
     ABORTED = auto()
     CANCELED = auto()
+    BLOCKED = auto()
 
 
 @dataclass(frozen=True)
 class NavConfig:
     v_max: float = 0.3
-    a_max: float = 0.2
+    a_max: float = 0.4
     w_max: float = 3.0
     pos_tol: float = 0.02
     align_tol: float = 0.02
@@ -57,6 +58,20 @@ class NavConfig:
     progress_timeout: float = 10.0
     progress_epsilon: float = 0.01
     speed_filter: float = 0.4
+    nearly_there_time: float = 0.5
+    blocked_time: float = 0.3
+    blocked_ratio: float = 0.25
+    blocked_min_v: float = 0.1
+    blocked_min_w: float = 0.5
+
+    def for_goal(self, v_max: float = 0.0, pos_tol: float = 0.0) -> NavConfig:
+        pos_tol = pos_tol or self.pos_tol
+        return replace(
+            self,
+            v_max=min(v_max or self.v_max, self.v_max),
+            pos_tol=pos_tol,
+            creep_tol=min(self.creep_tol, 0.5 * pos_tol),
+        )
 
 
 @dataclass(frozen=True)
@@ -68,6 +83,7 @@ class NavStepOutput:
     distance_remaining: float
     heading_error: float
     message: str = ""
+    nearly_there: bool = False
 
 
 class NavFSM:
@@ -77,6 +93,8 @@ class NavFSM:
         self.state = NavState.IDLE
         self._v_filt = 0.0
         self._ok_ticks = 0
+        self._cmd = (0.0, 0.0)
+        self._backward = False
 
     def update_config(self, config: NavConfig) -> None:
         self.config = config
@@ -91,6 +109,7 @@ class NavFSM:
         now_sec: float,
         current_x: float | None = None,
         current_y: float | None = None,
+        backward: bool = False,
     ) -> None:
         pose_known = current_x is not None and current_y is not None
         x0 = current_x if pose_known else 0.0
@@ -103,6 +122,9 @@ class NavFSM:
         self._creeps = 0
         self._v_filt = 0.0
         self._last_progress = now_sec
+        self._moving_at = now_sec
+        self._cmd = (0.0, 0.0)
+        self._backward = backward
         self.profile.reset()
         self._enter(NavState.ALIGN, now_sec)
         if pose_known and math.hypot(self._tx - x0, self._ty - y0) <= self.config.pos_tol:
@@ -138,12 +160,19 @@ class NavFSM:
                 0.0,
             )
 
+        if self._is_blocked(lin_vel, yaw_rate, now_sec):
+            return self._finish(StepStatus.BLOCKED, f"Blocked in {self.state.name}", to_go, 0.0)
+
         elapsed = now_sec - self._state_entry
+        turn_left = abs(normalize_angle(self._tyaw - pose_yaw))
+        self._nearly_there = self._time_left(to_go, turn_left) < c.nearly_there_time
+        drive_yaw = pose_yaw + math.pi if self._backward else pose_yaw
+        way = -1.0 if self._backward else 1.0
 
         if self.state is NavState.ALIGN:
             if elapsed > c.max_state_time:
                 return self._finish(StepStatus.ABORTED, "Turn toward the goal timed out", to_go, 0.0)
-            err = normalize_angle(self._bearing - pose_yaw)
+            err = normalize_angle(self._bearing - drive_yaw)
             if self._aligned(err, yaw_rate):
                 self._bearing = bearing
                 self._enter_drive(now_sec, to_go)
@@ -153,15 +182,15 @@ class NavFSM:
         if self.state is NavState.DRIVE:
             if to_go > 3.0 * c.pos_tol:
                 self._bearing = bearing
-            err = normalize_angle(self._bearing - pose_yaw)
+            err = normalize_angle(self._bearing - drive_yaw)
 
             if to_go < c.pos_tol:
                 self._enter(NavState.SETTLE, now_sec)
-                return self._out(to_go, err, v=self.profile.step(0.0, dt))
+                return self._out(to_go, err, v=way * self.profile.step(0.0, dt))
 
             if to_go > 3.0 * c.pos_tol and abs(err) > c.realign_threshold:
                 self._enter(NavState.BRAKE, now_sec)
-                return self._out(to_go, err, v=self.profile.step(0.0, dt))
+                return self._out(to_go, err, v=way * self.profile.step(0.0, dt))
 
             if to_go < self._best_dist - c.progress_epsilon:
                 self._best_dist = to_go
@@ -178,7 +207,7 @@ class NavFSM:
                 )
 
             return self._out(
-                to_go, err, v=self.profile.step(to_go, dt), w=self._hold(err, yaw_rate)
+                to_go, err, v=way * self.profile.step(to_go, dt), w=self._hold(err, yaw_rate)
             )
 
         if self.state is NavState.BRAKE:
@@ -187,7 +216,7 @@ class NavFSM:
                 self._bearing = bearing
                 self._enter(NavState.ALIGN, now_sec)
                 return self._out(to_go, 0.0)
-            return self._out(to_go, 0.0, v=v)
+            return self._out(to_go, 0.0, v=way * v)
 
         if self.state is NavState.SETTLE:
             v = self.profile.step(0.0, dt)
@@ -208,7 +237,7 @@ class NavFSM:
                     self._creep_v = 0.0
                     self._reverse = abs(normalize_angle(bearing - pose_yaw)) > c.reverse_angle
                     self._enter(NavState.CREEP, now_sec)
-            return self._out(to_go, 0.0, v=v)
+            return self._out(to_go, 0.0, v=way * v)
 
         if self.state is NavState.CREEP:
             if (
@@ -250,6 +279,23 @@ class NavFSM:
         c = self.config
         return max(-c.w_max, min(c.w_max, c.kp_drive * err - c.kd_drive * yaw_rate))
 
+    def _time_left(self, to_go: float, turn_left: float) -> float:
+        c = self.config
+        if self.state in (NavState.ALIGN, NavState.BRAKE):
+            return math.inf
+        turning = math.log(max(turn_left / c.align_tol, 1.0)) / c.kp_turn
+        return math.sqrt(2.0 * to_go / c.a_max) + turning
+
+    def _is_blocked(self, lin_vel: float, yaw_rate: float, now_sec: float) -> bool:
+        c = self.config
+        v, w = (abs(cmd) for cmd in self._cmd)
+        stuck = (v > c.blocked_min_v and abs(lin_vel) < c.blocked_ratio * v) or (
+            w > c.blocked_min_w and abs(yaw_rate) < c.blocked_ratio * w
+        )
+        if not stuck:
+            self._moving_at = now_sec
+        return now_sec - self._moving_at > c.blocked_time
+
     def _aligned(self, err: float, yaw_rate: float) -> bool:
         ok = abs(err) < self.config.align_tol and abs(yaw_rate) < self.config.ang_vel_thresh
         return self._count(ok, 2)
@@ -283,4 +329,7 @@ class NavFSM:
     def _out(
         self, to_go: float, heading_err: float, v: float = 0.0, w: float = 0.0
     ) -> NavStepOutput:
-        return NavStepOutput(v, w, StepStatus.RUNNING, self.state, to_go, heading_err)
+        self._cmd = (v, w)
+        return NavStepOutput(
+            v, w, StepStatus.RUNNING, self.state, to_go, heading_err, nearly_there=self._nearly_there
+        )

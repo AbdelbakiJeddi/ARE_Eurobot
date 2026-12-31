@@ -1,0 +1,312 @@
+import math
+import pathlib
+import sys
+import tempfile
+from types import ModuleType, SimpleNamespace
+import unittest
+from unittest import mock
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+
+from myrobot_control.fsm import NavConfig, NavFSM, normalize_angle
+from myrobot_control.sim import SimRobot, run_goal
+
+
+class World:
+    def __init__(self) -> None:
+        self.now = 0.0
+        self.robot = SimRobot()
+        self.walls = []
+        self.camera = "ok"
+        self.camera_delay = 0.1
+        self.timers = []
+        self.goals = []
+        self.on_odom = None
+        self.hold_goals = False
+        self.blocked_goals = 0
+        self.held = []
+
+    def look(self):
+        answer = SimpleNamespace(
+            success=self.camera == "ok", message=self.camera, header=SimpleNamespace(stamp=self.now),
+            stones=0, standing=False, x=0.0, y=0.0, yaw=0.0)
+        if self.camera == "old picture":
+            answer.success, answer.header.stamp = True, 0.0
+        r = self.robot
+        for wx, wy, wyaw in self.walls:
+            dx, dy = wx - r.x, wy - r.y
+            x = dx * math.cos(r.yaw) + dy * math.sin(r.yaw)
+            y = dy * math.cos(r.yaw) - dx * math.sin(r.yaw)
+            if 0.28 < x < 2.0 and abs(y) < x:
+                answer.stones, answer.x, answer.y = 3, x, y
+                answer.yaw = normalize_angle(wyaw - r.yaw)
+        return answer
+
+    def run(self, seconds: float) -> None:
+        end = self.now + seconds
+        while self.now < end:
+            self.now += 0.05
+            r = self.robot
+            q = SimpleNamespace(x=0.0, y=0.0, z=math.sin(r.yaw / 2), w=math.cos(r.yaw / 2))
+            self.on_odom(SimpleNamespace(pose=SimpleNamespace(pose=SimpleNamespace(
+                position=SimpleNamespace(x=r.odom_x, y=r.odom_y), orientation=q))))
+            for timer in list(self.timers):
+                if timer.active and self.now >= timer.due:
+                    timer.due = self.now + timer.period
+                    timer.callback()
+
+
+WORLD = World()
+
+
+class Done:
+    def __init__(self, value, ready_at: float = 0.0) -> None:
+        self._value, self._ready_at = value, ready_at
+
+    def done(self):
+        return WORLD.now >= self._ready_at
+
+    def result(self):
+        return self._value
+
+    def add_done_callback(self, callback):
+        callback(self)
+
+
+class Timer:
+    def __init__(self, period, callback) -> None:
+        self.period, self.callback, self.due, self.active = period, callback, WORLD.now + period, True
+
+    def cancel(self):
+        self.active = False
+
+
+class HeldResult:
+    def add_done_callback(self, callback):
+        WORLD.held.append(callback)
+
+
+class Navigator:
+    def __init__(self, *_args, **_kwargs) -> None:
+        pass
+
+    def wait_for_server(self, timeout_sec):
+        return True
+
+    def send_goal_async(self, goal, feedback_callback):
+        WORLD.goals.append(goal)
+        if WORLD.blocked_goals:
+            WORLD.blocked_goals -= 1
+            result = SimpleNamespace(result=SimpleNamespace(
+                success=False, blocked=True, message="Blocked in DRIVE"))
+            return Done(SimpleNamespace(accepted=True, get_result_async=lambda: Done(result)))
+        if WORLD.hold_goals:
+            return Done(SimpleNamespace(
+                accepted=True, cancel_goal_async=mock.Mock(), get_result_async=HeldResult))
+        p = goal.target_pose
+        fsm = NavFSM(NavConfig().for_goal(goal.v_max, goal.pos_tol))
+        res = run_goal(
+            fsm, WORLD.robot, (p.x, p.y, p.theta), max_time=60.0, backward=goal.backward)
+        for _ in range(2):
+            feedback_callback(SimpleNamespace(feedback=SimpleNamespace(
+                nearly_there=True, current_state="DRIVE", distance_remaining=0.0,
+                heading_error=0.0)))
+        for _ in range(8):
+            WORLD.robot.step(0.0, 0.0)
+        result = SimpleNamespace(result=SimpleNamespace(
+            success=res.arrived, blocked=False, message=res.message))
+        return Done(SimpleNamespace(accepted=True, get_result_async=lambda: Done(result)))
+
+
+class FakeNode:
+    params = {}
+
+    def __init__(self, _name) -> None:
+        self.statuses = []
+
+    def declare_parameter(self, name, default):
+        self.params = {name: default, **self.params}
+        return self.get_parameter(name)
+
+    def get_parameter(self, name):
+        return SimpleNamespace(value=self.params[name])
+
+    def create_publisher(self, *_args):
+        return SimpleNamespace(publish=lambda msg: self.statuses.append(msg.data))
+
+    def create_subscription(self, _type, _topic, callback, *_args, **_kwargs):
+        WORLD.on_odom = callback
+
+    def create_service(self, *_args, **_kwargs):
+        pass
+
+    def create_client(self, *_args, **_kwargs):
+        return SimpleNamespace(
+            service_is_ready=lambda: WORLD.camera != "off",
+            call_async=lambda _req: Done(WORLD.look(), WORLD.now + WORLD.camera_delay))
+
+    def create_timer(self, period, callback, callback_group=None):
+        WORLD.timers.append(Timer(period, callback))
+        return WORLD.timers[-1]
+
+    def get_clock(self):
+        return SimpleNamespace(now=lambda: SimpleNamespace(nanoseconds=int(WORLD.now * 1e9)))
+
+    def get_logger(self):
+        return mock.Mock()
+
+
+class Message(SimpleNamespace):
+    Goal = Request = SimpleNamespace
+
+
+def load_runner():
+    def module(**names):
+        made = ModuleType("fake")
+        made.__dict__.update(names)
+        return made
+
+    fakes = {
+        "rclpy": module(),
+        "rclpy.action": module(ActionClient=Navigator),
+        "rclpy.callback_groups": module(
+            MutuallyExclusiveCallbackGroup=object, ReentrantCallbackGroup=object),
+        "rclpy.executors": module(MultiThreadedExecutor=object),
+        "rclpy.node": module(Node=FakeNode),
+        "rclpy.qos": module(qos_profile_sensor_data=None),
+        "rclpy.time": module(Time=SimpleNamespace(
+            from_msg=lambda stamp: SimpleNamespace(nanoseconds=int(stamp * 1e9)))),
+        "geometry_msgs": module(), "geometry_msgs.msg": module(Pose2D=Message),
+        "myrobot_interfaces": module(), "myrobot_interfaces.action": module(NavigateToPose=Message),
+        "myrobot_interfaces.srv": module(MeasureWall=Message),
+        "nav_msgs": module(), "nav_msgs.msg": module(Odometry=Message),
+        "std_msgs": module(), "std_msgs.msg": module(String=Message),
+        "std_srvs": module(), "std_srvs.srv": module(Trigger=SimpleNamespace(
+            Request=object, Response=object)),
+    }
+    with mock.patch.dict(sys.modules, fakes):
+        sys.modules.pop("myrobot_control.mission_runner_node", None)
+        from myrobot_control.mission_runner_node import MissionRunnerNode
+    return MissionRunnerNode
+
+
+MISSION = """
+mission: two_walls
+steps:
+  - {name: wall_1, x: 0.0, y: 0.0, yaw: 0.0, task: APPROACH_WALL}
+  - {name: build,  x: 0.3, y: 1.0, yaw: 1.5708, task: PLACE_WALL}
+  - {name: wall_2, x: 0.0, y: 1.0, yaw: 3.14159, task: APPROACH_WALL}
+  - {name: home,   x: 0.5, y: 0.5, yaw: 0.0}
+"""
+WALL_1 = (0.6, 0.05, 0.1)
+WALL_2 = (-0.6, 1.05, 3.0)
+
+
+class TestApproachWallStep(unittest.TestCase):
+    def setUp(self) -> None:
+        WORLD.__init__()
+
+    def start(self, walls):
+        WORLD.walls = list(walls)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / "mission.yaml"
+            path.write_text(MISSION, encoding="utf-8")
+            with mock.patch.object(FakeNode, "params", {"mission_file": str(path)}):
+                self.node = load_runner()()
+        self.assertTrue(self.node._begin_mission()[0])
+
+    def visited(self):
+        return [s.split(":")[-1] for s in self.node.statuses if s.startswith("RUNNING")]
+
+    def test_both_walls_there(self) -> None:
+        self.start([WALL_1, WALL_2])
+        WORLD.run(5.0)
+        self.assertEqual(self.visited(), ["wall_1", "build", "wall_2", "home"])
+        self.assertEqual(self.node.statuses[-1], "DONE:two_walls")
+        touches = [g for g in WORLD.goals if g.v_max == 0.05]
+        self.assertEqual(len(touches), 2)
+        for goal, wall in zip(touches, (WALL_1, WALL_2)):
+            distance = math.hypot(goal.target_pose.x - wall[0], goal.target_pose.y - wall[1])
+            self.assertAlmostEqual(distance, 0.16, delta=0.005)
+
+    def test_missing_wall_goes_straight_to_the_next_one(self) -> None:
+        self.start([WALL_2])
+        WORLD.run(5.0)
+        self.assertEqual(self.visited(), ["wall_1", "wall_2", "home"])
+        self.assertIn("SKIPPED:wall_1:no wall seen", self.node.statuses)
+        self.assertEqual(self.node.statuses[-1], "DONE:two_walls")
+
+    def test_no_walls_at_all_still_ends_at_home(self) -> None:
+        self.start([])
+        WORLD.run(5.0)
+        self.assertEqual(self.visited(), ["wall_1", "wall_2", "home"])
+        self.assertEqual(self.node.statuses[-1], "DONE:two_walls")
+
+    def test_camera_problem_stops_the_mission(self) -> None:
+        for camera, reason in (
+            ("off", "vision_node is not running"),
+            ("the camera is not calibrated", "not calibrated"),
+            ("old picture", "no new picture"),
+        ):
+            with self.subTest(camera=camera):
+                WORLD.__init__()
+                WORLD.camera = camera
+                self.start([WALL_1])
+                WORLD.run(6.0)
+                self.assertRegex(self.node.statuses[-1], f"^ABORTED:Camera cannot measure.*{reason}")
+                self.assertEqual(len(WORLD.goals), 1)
+
+    def test_camera_that_never_answers_stops_the_mission(self) -> None:
+        WORLD.camera_delay = 1000.0
+        self.start([WALL_1])
+        WORLD.run(6.0)
+        self.assertIn("does not answer", self.node.statuses[-1])
+
+    def test_blocked_goal_is_sent_again(self) -> None:
+        WORLD.blocked_goals = 2
+        self.start([WALL_1, WALL_2])
+        WORLD.run(8.0)
+        self.assertEqual(self.node.statuses.count("BLOCKED:wall_1"), 2)
+        self.assertEqual(self.node.statuses[-1], "DONE:two_walls")
+
+    def test_robot_that_stays_blocked_stops_the_mission(self) -> None:
+        WORLD.blocked_goals = 100
+        self.start([WALL_1])
+        WORLD.run(8.0)
+        self.assertEqual(len(WORLD.goals), 4)
+        self.assertEqual(self.node.statuses[-1], "ABORTED:Step 'wall_1' failed: Blocked in DRIVE")
+
+    def test_abort_while_waiting_to_try_again(self) -> None:
+        WORLD.blocked_goals = 1
+        self.start([WALL_1])
+        self.node._abort_mission("stop")
+        WORLD.run(5.0)
+        self.assertEqual(len(WORLD.goals), 1)
+        self.assertEqual(self.node.statuses[-1], "ABORTED:stop")
+
+    def test_nearly_there_is_said_once_per_goal(self) -> None:
+        self.start([])
+        WORLD.run(5.0)
+        said = [s for s in self.node.statuses if s.startswith("NEARLY_THERE")]
+        self.assertEqual(said, ["NEARLY_THERE:wall_1", "NEARLY_THERE:wall_2", "NEARLY_THERE:home"])
+
+    def test_abort_while_measuring_sends_no_more_goals(self) -> None:
+        self.start([WALL_1])
+        WORLD.run(0.35)
+        self.node._abort_mission("stop")
+        WORLD.run(5.0)
+        self.assertEqual(self.node.statuses[-1], "ABORTED:stop")
+        self.assertEqual(len(WORLD.goals), 1)
+
+    def test_late_result_of_an_aborted_mission_is_ignored(self) -> None:
+        WORLD.hold_goals = True
+        self.start([WALL_1])
+        self.node._abort_mission("stop")
+        self.node._begin_mission()
+        late = SimpleNamespace(result=SimpleNamespace(success=False, message="Goal canceled"))
+        WORLD.held[0](Done(late))
+        self.assertEqual(self.node.statuses[-1], "RUNNING:1/4:wall_1")
+
+
+if __name__ == "__main__":
+    unittest.main()

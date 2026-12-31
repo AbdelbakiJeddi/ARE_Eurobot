@@ -2,7 +2,7 @@ navigator_node:
   ros__parameters:
     rate_hz: 20.0
     v_max: 0.3
-    a_max: 0.2
+    a_max: 0.4
     w_max: 3.0
     pos_tol: 0.02
     align_tol: 0.02
@@ -25,3 +25,8 @@ navigator_node:
     progress_timeout: 10.0
     progress_epsilon: 0.01
     speed_filter: 0.4
+    nearly_there_time: 0.5
+    blocked_time: 0.3
+    blocked_ratio: 0.25
+    blocked_min_v: 0.1
+    blocked_min_w: 0.5
