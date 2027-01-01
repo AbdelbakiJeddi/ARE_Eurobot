@@ -11,7 +11,7 @@ It drives the two wheels through **two BTS7960 boards**, one per motor. The Ardu
 - 50 Hz control, 50 Hz feedback, 500 ms command watchdog.
 - PWM 0..255 scale, 490 Hz (`BOARD_PWM_FREQ_HZ`).
 
-Gains: `Core/Inc/config.h`. **They were measured with the L298N.** The BTS7960 loses less voltage, so the same PWM turns the wheel faster: measure kS and kV again before trusting them.
+Gains: `Core/Inc/gains.h`. **They were measured with the L298N.** The BTS7960 loses less voltage, so the same PWM turns the wheel faster: measure kS and kV again before trusting them.
 
 ## How a wheel is driven
 | Wanted | Enable | Forward PWM (RPWM) | Backward PWM (LPWM) |
@@ -34,11 +34,36 @@ With the enable off the wheel rolls freely, as it did with the L298N. With the e
 
 `PID_SAMPLE_TIME_MS` is 20, so the speed is corrected 50 times per second. With 100 (the .ino default) a fast motor swings around the wanted speed. If a wheel buzzes, lower `VELOCITY_FILTER_ALPHA` to 0.3 first.
 
-## Protocol (unchanged)
+## Two builds, one code
+| | Match | Tuning |
+|---|---|---|
+| File to flash | `build/robot_match.bin` | `build/robot_tuning.bin` |
+| Green LED | blinks slowly (1 per second) | blinks fast (5 per second) |
+| Wheel control | `robot.c`, `gains.h` | the same |
+| Change gains while running | no | yes |
+| Detailed log | no | yes |
+
+The tuning build only adds `tuning.c`. New gains are lost when the board restarts: write the good ones in `gains.h`, then build and flash the match version. **Before a match, check that the green LED blinks slowly.**
+
+## Protocol, both builds
 | Direction | Line |
 |---|---|
 | Pi → MCU | `L:<rad/s>,R:<rad/s>\n` |
 | MCU → Pi (20 ms) | `L:<ticks>,<rad/s>,R:<ticks>,<rad/s>\n` |
+
+## Extra lines of the tuning build
+| Direction | Line |
+|---|---|
+| Pi → MCU, left wheel | `LP:<kP>,LI:<kI>,LD:<kD>,LKS:<kS>,LKV:<kV>\n` |
+| Pi → MCU, right wheel | `RP:<kP>,RI:<kI>,RD:<kD>,RKS:<kS>,RKV:<kV>\n` |
+| MCU → Pi (20 ms) | `T:<ms>,<wanted>,<real>,<power>,<kS/kV part>,<wanted>,<real>,<power>,<kS/kV part>\n`, first left, then right |
+| MCU → Pi (1 s, and after each change) | `G:<left kP,kI,kD,kS,kV>,<right kP,kI,kD,kS,kV>\n` |
+
+- Wanted and real are in rad/s, power is -255 to 255.
+- All five values must be there. Limits: kP 100, kI 200, kD 5, kS 100, kV 30. A wrong line changes nothing, and the `G:` line shows the values really in use.
+- These lines do not count as a speed command, so the 0.5 s stop still works.
+- To measure kS and kV, set kP, kI and kD to 0 while the wheels stand still: then the power comes only from kS and kV.
+- `base_node` ignores the lines `T:` and `G:`.
 
 ## Wiring
 | Signal | STM32 pin |
@@ -63,20 +88,21 @@ With the enable off the wheel rolls freely, as it did with the L298N. With the e
 ```bash
 cmake -S . -B build && cmake --build build -j
 ```
-Output: `build/stm32f407_robot_control.{elf,bin,hex}`. Needs `arm-none-eabi-gcc`, `cmake`.
+Output: `build/robot_match.{elf,bin,hex}` and `build/robot_tuning.{elf,bin,hex}`. Needs `arm-none-eabi-gcc`, `cmake`.
 HAL/CMSIS from STM32CubeF4 v1.28.3 are in `vendor/` (BSD-3 / Apache-2.0).
 
 ## Flash (on-board ST-LINK)
 ```bash
-STM32_Programmer_CLI -c port=SWD -w build/stm32f407_robot_control.bin 0x08000000 -rst
+STM32_Programmer_CLI -c port=SWD -w build/robot_match.bin 0x08000000 -rst
 ```
+For tuning, flash `build/robot_tuning.bin`.
 `STM32_Programmer_CLI` ships with STM32CubeIDE (`/opt/st/stm32cubeide_*/plugins/*cubeprogrammer*/tools/bin/`).
 
 ## Tests (host, no board)
 ```bash
 tests/run_tests.sh
 ```
-Checks protocol format vs plugin `sscanf`, PI+FF math, PID computed every 20 ms, watchdog, 50 Hz timing, parser rejection (NaN/inf/truncated/merged), integrator reset, anti-windup.
+Checks protocol format vs plugin `sscanf`, PI+FF math, PID computed every 20 ms, watchdog, 50 Hz timing, parser rejection (NaN/inf/truncated/merged), integrator reset, anti-windup. For the tuning build: new values, refused values, log lines, and the same motor power as the match build.
 
 ## First power-up checks
 1. Wheels off the ground.

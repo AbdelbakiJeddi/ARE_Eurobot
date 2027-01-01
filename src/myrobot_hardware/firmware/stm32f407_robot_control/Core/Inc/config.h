@@ -1,10 +1,12 @@
 /*
  * Robot control configuration.
  *
- * Change gains here, not in the control code.
+ * The gains of the wheels are in gains.h.
  */
 #ifndef CONFIG_H
 #define CONFIG_H
+
+#include "gains.h"
 
 /* ---------------- Encoders ---------------- */
 #define TICKS_PER_REV 900.0f /* same as the .ino (4x quadrature) */
@@ -19,19 +21,7 @@
 /* alpha = 1.0 unfiltered, 0.2-0.4 low-pass */
 #define VELOCITY_FILTER_ALPHA 1.0f
 
-/* ---------------- Feedforward (PWM units, 0..255) ---------------- */
-#define KS_L 32.0f
-#define KV_L 7.0f
-#define KS_R 32.0f
-#define KV_R 7.0f
-
 /* ---------------- PID (Arduino PID_v1 semantics) ---------------- */
-#define KP_L 15.0f
-#define KI_L 20.0f
-#define KD_L 0.0f
-#define KP_R 15.0f
-#define KI_R 20.0f
-#define KD_R 0.0f
 #define PID_OUT_MIN (-150.0f)
 #define PID_OUT_MAX (150.0f)
 #define PID_SAMPLE_TIME_MS 20u

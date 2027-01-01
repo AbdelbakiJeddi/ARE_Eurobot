@@ -16,6 +16,10 @@
 #include "pid_v1.h"
 
 typedef struct {
+    float ks, kv;
+} feedforward_t;
+
+typedef struct {
     /* encoders (ticks) */
     int32_t last_left_ticks, last_right_ticks;
     int32_t current_left_ticks, current_right_ticks;
@@ -31,6 +35,7 @@ typedef struct {
     float left_pwm, right_pwm;
 
     pid_v1_t left_pid, right_pid;
+    feedforward_t left_ff, right_ff;
 
     /* serial line assembler */
     char cmd_buf[CMD_BUFFER_SIZE];
@@ -71,6 +76,7 @@ const char *parse_decimal(const char *s, float *out);
 
 /* Arduino Serial.print(float, digits) formatting. Returns chars written. */
 size_t arduino_format_float(char *dst, size_t cap, float number, uint8_t digits);
+size_t arduino_format_long(char *dst, size_t cap, long number);
 
 /* "L:<ticks>,<vel>,R:<ticks>,<vel>\n" exactly like sendFeedback(). */
 size_t robot_format_feedback(const robot_t *r, char *dst, size_t cap);
