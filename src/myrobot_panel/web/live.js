@@ -2,7 +2,7 @@ import { $, api, compareChart, deg, download, esc, mm, normalize, rad, work } fr
 import { createMap } from './map.js';
 
 const WORDS = {
-  ALIGN: 'Turning to the point', DRIVE: 'Driving', BRAKE: 'Braking', SETTLE: 'Stopping', CREEP: 'Correcting slowly',
+  ALIGN: 'Turning to the point', DRIVE: 'Driving', SETTLE: 'Stopping',
   ORIENT: 'Final turn', LOOK: 'Looking', GRIP: 'Gripper', HOLD: 'Waiting', PUSH: 'Pushing against the table edge', IDLE: 'Standing',
 };
 const SECONDS = 8, RADIUS = .033, HALF_TRACK = .132;

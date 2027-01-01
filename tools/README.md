@@ -48,7 +48,7 @@ Requires the ROS stack stopped (`/dev/ttyUSB0` free), robot wheels off the groun
 python3 tools/tune_arduino_pid.py /dev/ttyUSB0
 ```
 
-Paste the tuned gains into `src/myrobot_hardware/firmware/robot_control/robot_control.ino` or `stm32f407_robot_control/Core/Inc/gains.h`.
+Paste the tuned gains into `src/myrobot_hardware/firmware/robot_control/robot_control.ino`. Do not copy them to the STM32: its motor drivers are different.
 
 ## 2. Kinematics Calibration (`calibrate_kinematics.py`)
 

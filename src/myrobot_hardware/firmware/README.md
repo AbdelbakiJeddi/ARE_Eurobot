@@ -31,7 +31,7 @@ Do not copy these gains to the STM32: its BTS7960 drivers behave differently.
 ## Tuning workflow: STM32 with two BTS7960
 1. **Raise the robot** and stop the ROS stack.
 2. Run `python3 tools/check_wheels.py speed --ticks <ticks per turn>` from the repo root.
-3. Change the gains in `stm32f407_robot_control/Core/Inc/config.h`, build and flash.
+3. Change the gains in `stm32f407_robot_control/Core/Inc/gains.h`, build and flash.
 4. Repeat steps 2 and 3 until both wheels reach the asked speed.
 
 ## Why both wheels need their own gains
