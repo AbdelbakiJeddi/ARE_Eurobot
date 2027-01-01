@@ -24,6 +24,7 @@ Commit message: `Area: what changed`, for example `Vision: find the floor tags`.
 | Navigation and missions | `src/myrobot_control`, `src/myrobot_bringup` | |
 | Vision | `src/myrobot_vision` | |
 | CAD and robot model | `cad`, `src/myrobot_description` | |
+| Web page | `src/myrobot_panel` | |
 | Tools | `tools` | |
 
 The lead is the person to ask about that area.
@@ -34,10 +35,10 @@ Other areas use these. Change them when you need to: update every place in the s
 
 | What | Where |
 | --- | --- |
-| Serial messages, Pi to STM32 | `kinematics.py`, `robot.c`, Arduino firmware |
+| Serial messages, Pi to STM32 | `kinematics.py`, `robot.c`, `tuning.c`, Arduino firmware |
 | Messages, services, actions, topic names | `src/myrobot_interfaces`, README |
 | Wheel size, wheel distance, ticks per turn | `robot.yaml`, `kinematics.py`, `config.h`, `sim.py`, robot model |
-| Mission file format | `mission.py`, README, `missions/` |
+| Mission file format | `mission.py`, `myrobot_panel/files.py`, README, `missions/` |
 
 ## Our direction
 
@@ -45,7 +46,7 @@ Other areas use these. Change them when you need to: update every place in the s
 - The Pi and the STM32 talk with plain text lines.
 - The encoders stay on the motors.
 - Routes are planned to avoid the boxes we placed. Boxes do not fall in unknown places.
-- The STM32 will have one code with two builds, tuning and match. A match runs no debug code.
+- The STM32 has one code with two builds, tuning and match. A match runs no debug code.
 - Keep it simple: handle the failures that are likely in a match.
 
 Have a better idea? Talk about it with the team first.
@@ -56,7 +57,7 @@ Have a better idea? Talk about it with the team first.
 - Small changes that do the whole job.
 - Logic in plain Python or C, thin ROS nodes, so that it can be tested without the robot.
 - Metres, radians and seconds.
-- Values to tune go in the YAML files or the firmware's `config.h`.
+- Values to tune go in the YAML files or the firmware's `gains.h`.
 - New logic comes with a test. New behaviour comes with a README update.
 
 ## Please don't

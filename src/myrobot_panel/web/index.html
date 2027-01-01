@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Robot panel</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="panel.css">
+<script type="module" src="panel.js"></script>
+</head>
+<body>
+<header>
+  <div class="in">
+    <h1>Robot panel</h1>
+    <nav aria-label="Pages">
+      <a href="#strategy">Strategy</a>
+      <a href="#live">Live</a>
+      <a href="#wheels">Wheel tuning</a>
+      <a href="#driving">Drive tuning</a>
+      <a href="#camera">Camera</a>
+    </nav>
+    <p id="robot-status" role="status">Connecting</p>
+    <button class="btn stop" id="stop">Stop the robot</button>
+  </div>
+</header>
+<p id="problem" role="alert" hidden></p>
+
+<main>
+<div id="page-strategy" hidden>
+  <section class="band main">
+    <div class="in plan">
+      <div>
+        <div class="map"><svg aria-hidden="true"></svg><svg id="map" viewBox="0 0 3000 2000" role="group" aria-label="Table map with the route"></svg></div>
+        <div class="row under">
+          <button class="btn" id="zoom-out" aria-label="Zoom out">−</button>
+          <button class="btn" id="zoom-in" aria-label="Zoom in on the selected waypoint">+</button>
+          <button class="btn" id="zoom-all">Whole table</button>
+          <span class="s grow" id="zoom-text"></span>
+          <output class="s" id="pointer"></output>
+        </div>
+        <div class="bar">
+          <button class="btn k" id="play">Play</button>
+          <button class="btn" id="fast" aria-pressed="false">4 × faster</button>
+          <input type="range" id="time" min="0" max="1000" value="0" aria-label="Time in the mission">
+          <output id="clock"></output>
+        </div>
+      </div>
+      <div>
+        <p id="verdict" role="status">Simulating</p>
+        <div class="form file">
+          <label class="wide">Mission file
+            <input id="mission-name" maxlength="40" autocomplete="off" spellcheck="false">
+          </label>
+          <div class="wide row">
+            <button class="btn k" id="save">Save</button>
+            <select id="open" aria-label="Open a mission"></select>
+          </div>
+          <p class="wide s" id="saved" role="status"></p>
+        </div>
+        <div class="form all">
+          <label>Team
+            <select id="team"><option value="yellow">yellow</option><option value="blue">blue</option></select>
+          </label>
+          <label>Step back, mm<input id="step-back" type="number" step="10" min="0" max="400"></label>
+          <label>Home by, s<input id="home-by" type="number" step="1" min="10" max="100"></label>
+        </div>
+        <div class="row">
+          <button class="btn" id="add" aria-pressed="false">Add a waypoint</button>
+          <button class="btn" id="undo">Undo</button>
+          <button class="btn" id="example">Example</button>
+        </div>
+        <div class="form">
+          <label class="wide">Waypoint name<input id="f-name" maxlength="30" autocomplete="off"></label>
+          <label>x, mm<input id="f-x" type="number" step="1" min="0" max="3000"></label>
+          <label>y, mm<input id="f-y" type="number" step="1" min="0" max="2000"></label>
+          <label>Heading, °<input id="f-yaw" type="number" step="1" min="-180" max="180"></label>
+          <label class="half">Drives
+            <select id="f-backward"><option value="0">forward</option><option value="1">backward</option></select>
+          </label>
+          <label class="half">Action there<select id="f-task"></select></label>
+          <label class="half">Speed, m/s
+            <select id="f-speed"><option value="0">normal</option><option>0.1</option><option>0.2</option><option>0.3</option></select>
+          </label>
+          <label class="half">Wait after, s<input id="f-hold" type="number" step="0.5" min="0" max="20"></label>
+          <label class="wide">Put it exactly at<select id="f-place"></select></label>
+          <p class="wide" id="gap"></p>
+          <div class="wide row">
+            <button class="btn" id="earlier">Earlier</button>
+            <button class="btn" id="later">Later</button>
+            <button class="btn" id="delete">Delete</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section class="band">
+    <div class="in">
+      <h2 id="total"></h2>
+      <div class="line" id="line"></div>
+      <div class="scale"><span>0 s</span><span>25</span><span>50</span><span>75</span><span>100 s</span></div>
+      <div class="two">
+        <div>
+          <h3>The steps</h3>
+          <table>
+            <thead><tr><th>Waypoint</th><th>Action</th><th>Drives</th><th>Time</th></tr></thead>
+            <tbody id="steps"></tbody>
+          </table>
+        </div>
+        <div>
+          <h3>The mission file</h3>
+          <pre id="text" tabindex="0"></pre>
+          <p class="s">The simulation drives a perfect robot with the navigator code of the real robot. Taking or placing a wall is assumed to need 2 s. Blue line on the map: the way home, which it finds by itself.</p>
+          <p class="s"><b>Not written for the real robot yet:</b> taking and placing walls, the step back, correcting the position and going home. The real robot only drives to these waypoints. Touching a wall is written.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div id="page-live" hidden>
+  <section class="band">
+    <div class="in">
+      <div class="row head">
+        <h2 class="grow">Wanted and real, while it drives</h2>
+        <label class="inline">Mission <select id="live-mission"></select></label>
+        <button class="btn k" id="start">Start</button>
+        <button class="btn" id="csv">Save the log</button>
+      </div>
+      <div class="live">
+        <div class="map"><svg aria-hidden="true"></svg><svg id="live-map" viewBox="0 0 3000 2000" role="img" aria-label="Table map with the robot"></svg></div>
+        <div>
+          <p id="doing"></p>
+          <table id="compare">
+            <thead><tr><th></th><th>Wanted</th><th>Real</th><th>Difference</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <p class="s">Dashed on the map: where the plan wants the robot. Real comes from its wheels and gyro. A wheel that slips is not seen here, so check with a ruler sometimes.</p>
+        </div>
+      </div>
+      <div class="charts">
+        <div><h3>Speed, m/s</h3><svg id="live-v" role="img" aria-label="Speed, wanted and real"></svg></div>
+        <div><h3>Turning speed, °/s</h3><svg id="live-w" role="img" aria-label="Turning speed, wanted and real"></svg></div>
+        <div><h3>Heading, °</h3><svg id="live-yaw" role="img" aria-label="Heading, wanted and real"></svg></div>
+        <div><h3>Position x, mm</h3><svg id="live-x" role="img" aria-label="Position x, wanted and real"></svg></div>
+        <div><h3>Position y, mm</h3><svg id="live-y" role="img" aria-label="Position y, wanted and real"></svg></div>
+        <div><h3>Distance from the plan, mm</h3><svg id="live-off" role="img" aria-label="Distance from the plan"></svg></div>
+      </div>
+      <div class="two">
+        <div>
+          <h3>At each waypoint</h3>
+          <table>
+            <thead><tr><th>Waypoint</th><th>Wanted x, y, heading</th><th>Real</th><th>Off by</th></tr></thead>
+            <tbody id="stops"></tbody>
+          </table>
+        </div>
+        <div><h3>Mission messages</h3><ol id="messages" tabindex="0" aria-label="Mission messages"></ol></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div id="page-wheels" hidden>
+  <section class="band">
+    <div class="in">
+      <h2>Tune the wheels</h2>
+      <p id="wheel-note"></p>
+      <div class="tune">
+        <div>
+          <fieldset id="side"><legend>Wheel</legend></fieldset>
+          <div id="gains"></div>
+        </div>
+        <div>
+          <div class="row">
+            <button class="btn k" id="wheel-test">Test speed</button>
+            <button class="btn" id="measure">Measure kS and kV</button>
+            <label class="slider grow"><span>Wanted speed</span><output id="speed-text"></output>
+              <input type="range" id="speed" min="2" max="15" step="0.5" value="9">
+            </label>
+          </div>
+          <svg id="wheel-chart" role="img" aria-label="Wheel speed test, wanted and real"></svg>
+          <div class="results" id="wheel-results"></div>
+          <div id="measured" hidden>
+            <h3>Motor power needed for each speed</h3>
+            <svg id="measure-chart" role="img" aria-label="Measured motor power against speed"></svg>
+            <div class="row under"><b id="measure-text"></b><button class="btn" id="use-measured">Use these values</button></div>
+          </div>
+        </div>
+      </div>
+      <div class="save">
+        <h3>Changed wheel values</h3>
+        <div id="gains-changed"></div>
+        <div class="row under"><button class="btn k" id="save-gains">Save to the project</button><button class="btn" id="reset-gains">Back to saved</button></div>
+        <p class="s" id="gains-saved" role="status">Saving writes gains.h. You still build and flash the match version yourself.</p>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div id="page-driving" hidden>
+  <section class="band">
+    <div class="in">
+      <h2>Tune the driving</h2>
+      <p>Three short tests, in this order. Change a value, drive the test, compare with the one before.</p>
+      <fieldset id="tests"><legend>Test</legend></fieldset>
+      <div class="driving">
+        <div>
+          <p id="test-how"></p>
+          <div id="nav-values"></div>
+          <button class="btn k full" id="drive-test">Drive the test</button>
+        </div>
+        <div>
+          <p id="advice" class="say" role="status"></p>
+          <div class="results" id="drive-results"></div>
+          <div class="charts pair">
+            <div><h3 id="drive-title-0"></h3><svg id="drive-chart-0" role="img" aria-label="Test drive, first graph"></svg></div>
+            <div><h3 id="drive-title-1"></h3><svg id="drive-chart-1" role="img" aria-label="Test drive, second graph"></svg></div>
+          </div>
+          <p class="s" id="drove-with"></p>
+        </div>
+      </div>
+      <div class="save">
+        <h3>Changed driving values</h3>
+        <div id="nav-changed"></div>
+        <div class="row under"><button class="btn k" id="save-nav">Save to the project</button><button class="btn" id="reset-nav">Back to saved</button></div>
+        <p class="s" id="nav-saved" role="status">Saving writes navigator.yaml. The simulation uses the saved values.</p>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div id="page-camera" hidden>
+  <section class="band">
+    <div class="in">
+      <h2>What the camera sees</h2>
+      <div class="live">
+        <div>
+          <svg id="camera" viewBox="0 0 640 480" role="img" aria-label="Camera picture with the found tags"></svg>
+          <p class="s" id="camera-text"></p>
+        </div>
+        <div>
+          <h3>Estimated wall position</h3>
+          <dl id="wall"></dl>
+          <h3 class="later">Measurements, newest first</h3>
+          <table>
+            <thead><tr><th>Stones</th><th>Ahead (x)</th><th>To the side (y)</th><th>Turned (yaw)</th></tr></thead>
+            <tbody id="wall-log"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+</main>
+</body>
+</html>
