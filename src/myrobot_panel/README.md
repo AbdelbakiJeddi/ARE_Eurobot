@@ -33,6 +33,7 @@ For a match: flash the match version, check that the LED blinks slowly, and star
 
 - The simulation runs the real `NavFSM` with the saved `navigator.yaml`, on a perfect robot that arrives exactly.
 - A mission always uses the saved values. Values you try in a test are not saved until you press Save.
+- An opened mission keeps the `start` of its file, and changing the colour mirrors it. A new mission starts in the middle of the home zone.
 - After saving `gains.h`, build and flash. After saving `navigator.yaml`, run `colcon build`.
 - **Stop the robot** stops the mission, the test and the wheels. A wheel or drive test also stops when the page is closed. This does not replace the emergency button.
 - Walls are W1 to W10 and castles C1 to C5, counted from the own side. Blue is the mirrored route.

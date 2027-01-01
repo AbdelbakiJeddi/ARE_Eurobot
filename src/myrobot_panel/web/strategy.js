@@ -25,6 +25,7 @@ const EXAMPLE = {
 };
 
 const mirror = p => ({ ...p, x: +(3 - p.x).toFixed(4), yaw: p.yaw > 0 ? 180 - p.yaw : p.yaw === 0 ? 180 : -180 - p.yaw });
+const mirrorPose = ([x, y, yaw]) => [round(3 - x), y, round(normalize(Math.PI - yaw))];
 const round = v => +v.toFixed(4);
 
 export function createStrategy(setup, missionsChanged) {
@@ -40,7 +41,7 @@ export function createStrategy(setup, missionsChanged) {
     if (past.at(-1) !== text) past.push(text);
     if (past.length > 60) past.shift();
   };
-  const startPose = () => setup.starts[plan.team];
+  const startPose = () => plan.start || setup.starts[plan.team];
   const castles = () => setup.castles.map(([x, y, yaw]) => plan.team === 'blue' ? mirror({ x, y, yaw }) : { x, y, yaw });
   const floorTags = () => setup.floorTags.map(([x, y]) => plan.team === 'blue' ? [3 - x, y] : [x, y]);
 
@@ -59,6 +60,7 @@ export function createStrategy(setup, missionsChanged) {
     const points = data.points || {};
     return {
       name: data.mission, team: data.team || 'yellow', stepBack: data.step_back || 0, homeBy: data.home_by || 95, selected: 0,
+      start: [data.start.x, data.start.y, data.start.yaw],
       steps: data.steps.map((s, i) => {
         const place = s.goto ? points[s.goto] : s;
         return waypoint(String(s.name || s.goto || 'wp_' + (i + 1)), +place.x, +place.y, +deg(normalize(s.yaw || 0)).toFixed(1),
@@ -424,6 +426,7 @@ export function createStrategy(setup, missionsChanged) {
     if (v === plan.team) return;
     plan.team = v;
     plan.steps = plan.steps.map(mirror);
+    if (plan.start) plan.start = mirrorPose(plan.start);
   });
   field('step-back', v => { plan.stepBack = number(v, 0, 400, mm(plan.stepBack)) / 1000; });
   field('home-by', v => { plan.homeBy = number(v, 10, 100, plan.homeBy); });
