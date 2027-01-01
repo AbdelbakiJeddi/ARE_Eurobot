@@ -56,9 +56,14 @@ Launch the 4 core nodes (no auto mission):
 ros2 launch myrobot_bringup real_robot.launch.py
 ```
 
-Launch with a mission file:
+Launch for a match, where only the start cord makes the robot leave (see [Start of a match](#start-of-a-match)):
 ```bash
-ros2 launch myrobot_bringup real_robot.launch.py launch_mission:=true mission_file:=/path/to/mission.yaml
+ros2 launch myrobot_bringup real_robot.launch.py launch_mission:=true
+```
+
+To run another mission without the cord, add `mission_file:=/path/to/mission.yaml` and call it:
+```bash
+ros2 service call /mission/start std_srvs/srv/Trigger
 ```
 
 Launch with the web page for planning and tuning (never in a match):
@@ -76,6 +81,33 @@ In this mode `/tuning/log` carries the measurements of the motor board and `/tun
 | `team` | `yellow` or `blue`, used by the web page |
 | `step_back` | distance driven back after gripping [m], only simulated for now |
 | `home_by` | latest time to be home [s], only simulated for now |
+
+### Start of a match
+
+There is one strategy per colour: `missions/match_yellow.yaml` and `missions/match_blue.yaml`. Save them with these names from the web page, then run `colcon build`. Other files: `mission_yellow:=...` and `mission_blue:=...`.
+
+1. Put the robot exactly on its start place, with the cord in, and launch. Do not move it until the gyro is ready.
+2. Choose the colour, and change it as often as you like until the cord is pulled:
+   ```bash
+   ros2 param set /mission_runner_node team blue
+   ```
+3. Wait for `READY`, then pull the cord. The robot sets its position from `start` in the file and leaves.
+
+The mission runner shows each step in its window and on `/mission/status`:
+
+| Message | What to do |
+| --- | --- |
+| `WAITING:navigator`, `localization` or `encoders` | wait; if it stays, this part is not running |
+| `WAITING:gyro` | keep the robot still. After 10 s it goes on without the gyro |
+| `CHOOSE:yellow or blue` | choose the colour |
+| `WAITING:mission <colour>: ...` | the file is missing, is wrong, is for the other colour or has no `start` |
+| `WAITING:cord` | put the cord in |
+| `READY:<colour>:<mission>` | pull the cord. `no gyro` at the end: it will drive with the wheels only |
+| `FAILED:cord: ...` | the Pi cannot read the pin: check `python3-gpiozero`, `python3-lgpio` and the pin |
+
+A cord that is missing, or pulled before `READY`, never starts the robot: put it in again first.
+
+Wiring: a contact between GPIO 17 (pin 11 of the Raspberry Pi) and ground, closed while the cord is in. Another GPIO: `cord_pin` in `config/robot.yaml`.
 
 ### What a mission step can do
 

@@ -26,6 +26,10 @@ class World:
         self.blocked_goals = 0
         self.held = []
         self.placed = []
+        self.cord_in = True
+        self.encoders = True
+        self.navigator = True
+        self.on_imu = None
 
     def look(self):
         answer = SimpleNamespace(
@@ -43,14 +47,18 @@ class World:
                 answer.yaw = normalize_angle(wyaw - r.yaw)
         return answer
 
+    def send_odom(self) -> None:
+        r = self.robot
+        q = SimpleNamespace(x=0.0, y=0.0, z=math.sin(r.yaw / 2), w=math.cos(r.yaw / 2))
+        self.on_odom(SimpleNamespace(pose=SimpleNamespace(pose=SimpleNamespace(
+            position=SimpleNamespace(x=r.odom_x, y=r.odom_y), orientation=q))))
+
     def run(self, seconds: float) -> None:
         end = self.now + seconds
         while self.now < end:
             self.now += 0.05
-            r = self.robot
-            q = SimpleNamespace(x=0.0, y=0.0, z=math.sin(r.yaw / 2), w=math.cos(r.yaw / 2))
-            self.on_odom(SimpleNamespace(pose=SimpleNamespace(pose=SimpleNamespace(
-                position=SimpleNamespace(x=r.odom_x, y=r.odom_y), orientation=q))))
+            if self.encoders:
+                self.send_odom()
             for timer in list(self.timers):
                 if timer.active and self.now >= timer.due:
                     timer.due = self.now + timer.period
@@ -94,6 +102,9 @@ class Navigator:
     def wait_for_server(self, timeout_sec):
         return True
 
+    def server_is_ready(self):
+        return WORLD.navigator
+
     def send_goal_async(self, goal, feedback_callback):
         WORLD.goals.append(goal)
         if WORLD.blocked_goals:
@@ -135,8 +146,8 @@ class FakeNode:
     def create_publisher(self, *_args):
         return SimpleNamespace(publish=lambda msg: self.statuses.append(msg.data))
 
-    def create_subscription(self, _type, _topic, callback, *_args, **_kwargs):
-        WORLD.on_odom = callback
+    def create_subscription(self, _type, topic, callback, *_args, **_kwargs):
+        setattr(WORLD, {"/odom": "on_odom", "/imu/data_raw": "on_imu"}[topic], callback)
 
     def create_service(self, *_args, **_kwargs):
         pass
@@ -146,9 +157,12 @@ class FakeNode:
             def place(request):
                 WORLD.placed.append((request.x, request.y, request.yaw))
                 WORLD.robot.reset(request.x, request.y, request.yaw)
+                WORLD.send_odom()
                 return Done(SimpleNamespace(success=True))
 
-            return SimpleNamespace(wait_for_service=lambda timeout_sec: True, call_async=place)
+            return SimpleNamespace(
+                wait_for_service=lambda timeout_sec: True, service_is_ready=lambda: True,
+                call_async=place)
         return SimpleNamespace(
             service_is_ready=lambda: WORLD.camera != "off",
             call_async=lambda _req: Done(WORLD.look(), WORLD.now + WORLD.camera_delay))
@@ -166,6 +180,15 @@ class FakeNode:
 
 class Message(SimpleNamespace):
     Goal = Request = SimpleNamespace
+
+
+class Cord:
+    def __init__(self, pin, pull_up) -> None:
+        WORLD.cord_pin = (pin, pull_up)
+
+    @property
+    def is_pressed(self):
+        return WORLD.cord_in
 
 
 def load_runner():
@@ -188,6 +211,7 @@ def load_runner():
         "myrobot_interfaces": module(), "myrobot_interfaces.action": module(NavigateToPose=Message),
         "myrobot_interfaces.srv": module(MeasureWall=Message, ResetPose=Message),
         "nav_msgs": module(), "nav_msgs.msg": module(Odometry=Message),
+        "sensor_msgs": module(), "sensor_msgs.msg": module(Imu=Message),
         "std_msgs": module(), "std_msgs.msg": module(String=Message),
         "std_srvs": module(), "std_srvs.srv": module(Trigger=SimpleNamespace(
             Request=object, Response=object)),
@@ -222,6 +246,7 @@ class TestApproachWallStep(unittest.TestCase):
         self.path.write_text(text, encoding="utf-8")
         with mock.patch.object(FakeNode, "params", {"mission_file": str(self.path)}):
             self.node = load_runner()()
+        WORLD.send_odom()
         self.assertTrue(self.node._begin_mission()[0])
 
     def visited(self):
@@ -337,6 +362,145 @@ class TestApproachWallStep(unittest.TestCase):
         late = SimpleNamespace(result=SimpleNamespace(success=False, message="Goal canceled"))
         WORLD.held[0](Done(late))
         self.assertEqual(self.node.statuses[-1], "RUNNING:1/4:wall_1")
+
+    def test_no_start_without_a_position(self) -> None:
+        self.start([])
+        WORLD.run(5.0)
+        sent = len(WORLD.goals)
+        WORLD.encoders = False
+        WORLD.run(1.0)
+        ok, message = self.node._begin_mission()
+        self.assertFalse(ok)
+        self.assertIn("position", message)
+        self.assertEqual(len(WORLD.goals), sent)
+
+
+ROUTE = """
+mission: route
+team: {team}
+start: {{x: {x}, y: 1.0, yaw: 0.0}}
+steps:
+  - {{name: go_{team}, x: {x}, y: 1.3}}
+"""
+
+
+class TestCordStart(unittest.TestCase):
+    def setUp(self) -> None:
+        WORLD.__init__()
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.files = {}
+        for team, x in (("yellow", 0.25), ("blue", 2.75)):
+            self.files[team] = pathlib.Path(folder.name) / f"{team}.yaml"
+            self.files[team].write_text(ROUTE.format(team=team, x=x), encoding="utf-8")
+        self.params = {
+            "mission_file": "", "cord_start": True, "cord_pin": 27, "team": "",
+            **{f"mission_{team}": str(path) for team, path in self.files.items()},
+        }
+        self.make()
+
+    def make(self, gpio=None) -> None:
+        gpio = gpio or SimpleNamespace(Button=Cord)
+        with (
+            mock.patch.object(FakeNode, "params", self.params),
+            mock.patch.dict(sys.modules, {"gpiozero": gpio}),
+        ):
+            self.node = load_runner()()
+
+    def ready(self, team) -> None:
+        WORLD.on_imu(None)
+        self.node.params["team"] = team
+        WORLD.run(1.0)
+
+    def test_full_start_for_both_colours(self) -> None:
+        for team, x in (("yellow", 0.25), ("blue", 2.75)):
+            with self.subTest(team=team):
+                self.setUp()
+                WORLD.navigator = WORLD.encoders = False
+                WORLD.run(0.5)
+                self.assertEqual(self.node.statuses[-1], "WAITING:navigator")
+                WORLD.navigator = True
+                WORLD.run(0.5)
+                self.assertEqual(self.node.statuses[-1], "WAITING:encoders")
+                WORLD.encoders = True
+                WORLD.run(0.5)
+                self.assertEqual(self.node.statuses[-1], "WAITING:gyro")
+                WORLD.on_imu(None)
+                WORLD.run(0.5)
+                self.assertEqual(self.node.statuses[-1], "CHOOSE:yellow or blue")
+                self.ready(team)
+                self.assertEqual(self.node.statuses[-1], f"READY:{team}:route")
+                WORLD.run(60.0)
+                self.assertEqual((WORLD.placed, WORLD.goals), ([], []))
+                WORLD.cord_in = False
+                WORLD.run(2.0)
+                self.assertEqual(WORLD.placed, [(x, 1.0, 0.0)])
+                self.assertEqual(WORLD.goals[0].target_pose.x, x)
+                self.assertIn("DONE:route", self.node.statuses)
+        self.assertEqual(WORLD.cord_pin, (27, True))
+
+    def test_robot_pushed_before_the_start(self) -> None:
+        self.ready("yellow")
+        WORLD.robot.reset(0.4, 0.2, 1.0)
+        WORLD.run(0.5)
+        WORLD.cord_in = False
+        WORLD.run(0.25)
+        self.assertEqual((WORLD.robot.odom_x, WORLD.robot.odom_y), (0.25, 1.0))
+
+    def test_no_cord_at_power_on_never_leaves(self) -> None:
+        WORLD.cord_in = False
+        self.ready("yellow")
+        WORLD.run(30.0)
+        self.assertEqual(self.node.statuses[-1], "WAITING:cord")
+        self.assertEqual(WORLD.goals, [])
+
+    def test_colour_changed_before_the_start(self) -> None:
+        self.ready("yellow")
+        self.ready("blue")
+        WORLD.cord_in = False
+        WORLD.run(1.0)
+        self.assertEqual(WORLD.placed, [(2.75, 1.0, 0.0)])
+
+    def test_wrong_file_is_refused(self) -> None:
+        good = self.files["yellow"].read_text(encoding="utf-8")
+        for text, reason in (
+            (good.replace("team: yellow", "team: blue"), "is for blue"),
+            (good.replace("start:", "begin:"), "no start"),
+            ("steps: []", "steps"),
+        ):
+            with self.subTest(reason=reason):
+                self.files["yellow"].write_text(text, encoding="utf-8")
+                self.make()
+                self.ready("yellow")
+                self.assertRegex(self.node.statuses[-1], f"^WAITING:mission yellow:.*{reason}")
+                WORLD.cord_in = False
+                WORLD.run(1.0)
+                self.assertEqual(WORLD.goals, [])
+                WORLD.cord_in = True
+
+    def test_unknown_colour_is_refused(self) -> None:
+        self.ready("green")
+        self.assertRegex(self.node.statuses[-1], "^WAITING:mission green")
+
+    def test_aborted_mission_does_not_start_again_alone(self) -> None:
+        WORLD.hold_goals = True
+        self.ready("yellow")
+        WORLD.cord_in = False
+        WORLD.run(1.0)
+        self.assertEqual(len(WORLD.goals), 1)
+        self.node._abort_mission("stop")
+        WORLD.run(5.0)
+        self.assertEqual(len(WORLD.goals), 1)
+        self.assertEqual(self.node.statuses[-1], "WAITING:cord")
+
+    def test_cord_that_cannot_be_read(self) -> None:
+        def broken(pin, pull_up):
+            raise OSError("no such pin")
+
+        self.make(SimpleNamespace(Button=broken))
+        self.assertEqual(self.node.statuses[-1], "FAILED:cord: no such pin")
+        self.ready("yellow")
+        self.assertEqual(WORLD.goals, [])
 
 
 if __name__ == "__main__":

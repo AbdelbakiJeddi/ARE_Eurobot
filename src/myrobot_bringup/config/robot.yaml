@@ -39,7 +39,7 @@ localization_node:
 mission_runner_node:
   ros__parameters:
     mission_file: ""
-    auto_start: false
+    cord_pin: 17
     server_timeout: 20.0
     standoff: 0.335
     reach: 0.160

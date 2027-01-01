@@ -16,10 +16,12 @@ from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from rclpy.time import Time
+from sensor_msgs.msg import Imu
 from std_msgs.msg import String
 from std_srvs.srv import Trigger
 
 from myrobot_control.approach import ApproachConfig, SkipWall, line_up, touch
+from myrobot_control.match_start import MatchStart
 from myrobot_control.mission import Mission, MissionStep, load_mission_file
 
 APPROACH_WALL = "APPROACH_WALL"
@@ -29,6 +31,8 @@ ODOM_TIMEOUT = 0.5
 BLOCKED_WAIT = 1.0
 BLOCKED_RETRIES = 3
 POSITION_WAIT = 0.2
+CORD_PERIOD = 0.02
+TEAMS = ("yellow", "blue")
 
 
 class MissionRunnerNode(Node):
@@ -38,10 +42,13 @@ class MissionRunnerNode(Node):
         self._lock = threading.Lock()
 
         self.declare_parameter("mission_file", "")
-        self.declare_parameter("auto_start", False)
+        self.declare_parameter("cord_start", False)
+        self.declare_parameter("cord_pin", 17)
+        self.declare_parameter("team", "")
+        for team in TEAMS:
+            self.declare_parameter(f"mission_{team}", "")
         self.declare_parameter("server_timeout", 20.0)
 
-        self.auto_start = bool(self.get_parameter("auto_start").value)
         self.server_timeout = float(self.get_parameter("server_timeout").value)
 
         self._mission: Mission | None = None
@@ -84,17 +91,13 @@ class MissionRunnerNode(Node):
             Trigger, "/mission/abort", self._on_abort_service, callback_group=self._cb_group
         )
 
-        if self.get_parameter("mission_file").value:
+        if self.get_parameter("cord_start").value:
+            self._wait_for_cord()
+        elif self.get_parameter("mission_file").value:
             self._load_mission()
         else:
             self.get_logger().warn("No mission_file parameter set — waiting for /mission/start.")
             self._publish_status("IDLE:no_mission")
-
-        self._auto_timer = (
-            self.create_timer(0.5, self._auto_start_once, callback_group=self._cb_group)
-            if self.auto_start and self._mission is not None
-            else None
-        )
 
     def _load_mission(self) -> None:
         path = str(self.get_parameter("mission_file").value)
@@ -114,11 +117,83 @@ class MissionRunnerNode(Node):
         msg.data = text
         self._status_pub.publish(msg)
 
-    def _auto_start_once(self) -> None:
-        if self._auto_timer is not None:
-            self._auto_timer.cancel()
-            self._auto_timer = None
-        self._begin_mission()
+    def _wait_for_cord(self) -> None:
+        try:
+            from gpiozero import Button
+
+            self._cord = Button(int(self.get_parameter("cord_pin").value), pull_up=True)
+        except Exception as exc:
+            self.get_logger().error(f"Cannot read the start cord: {exc}")
+            self._publish_status(f"FAILED:cord: {exc}")
+            return
+        self._match_start = MatchStart()
+        self._start_status = ""
+        self._gyro = False
+        self._team = ""
+        self._chosen: Mission | None = None
+        self._choice_problem = ""
+        self.create_subscription(
+            Imu, "/imu/data_raw", self._on_imu, qos_profile_sensor_data,
+            callback_group=self._cb_group,
+        )
+        self.create_timer(
+            CORD_PERIOD, self._check_start, callback_group=MutuallyExclusiveCallbackGroup()
+        )
+
+    def _on_imu(self, _msg: Imu) -> None:
+        self._gyro = True
+
+    def _check_start(self) -> None:
+        if self._running:
+            self._match_start.reset()
+            return
+        self._choose()
+        status, go = self._match_start.step(
+            self.get_clock().now().nanoseconds * 1e-9,
+            self._missing(),
+            self._gyro,
+            f"{self._team}:{self._chosen.name}" if self._chosen else "",
+            self._cord.is_pressed,
+        )
+        if go:
+            self._start_status = ""
+            self._begin_mission(self._chosen)
+        elif status != self._start_status:
+            self._start_status = status
+            self.get_logger().info(status)
+            self._publish_status(status)
+
+    def _missing(self) -> str:
+        if not self._action_client.server_is_ready():
+            return "navigator"
+        if not self._pose_client.service_is_ready():
+            return "localization"
+        if not self._has_position():
+            return "encoders"
+        return self._choice_problem
+
+    def _choose(self) -> None:
+        team = str(self.get_parameter("team").value)
+        if team == self._team:
+            return
+        self._team, self._chosen, self._choice_problem = team, None, ""
+        if not team:
+            return
+        try:
+            if team not in TEAMS:
+                raise ValueError("choose yellow or blue")
+            mission = load_mission_file(str(self.get_parameter(f"mission_{team}").value))
+            if mission.team != team:
+                raise ValueError(f"this file is for {mission.team}")
+            if mission.start is None:
+                raise ValueError("the file has no start position")
+            self._chosen = mission
+        except Exception as exc:
+            self._choice_problem = f"mission {team}: {exc}"
+
+    def _has_position(self) -> bool:
+        age = (self.get_clock().now().nanoseconds - self._pose_ns) * 1e-9
+        return self._pose is not None and age <= ODOM_TIMEOUT
 
     def _on_start_service(
         self, _req: Trigger.Request, resp: Trigger.Response
@@ -136,11 +211,16 @@ class MissionRunnerNode(Node):
         resp.message = msg
         return resp
 
-    def _begin_mission(self) -> tuple[bool, str]:
+    def _begin_mission(self, chosen: Mission | None = None) -> tuple[bool, str]:
         with self._lock:
             if self._running:
                 return (False, "Mission already running")
-            self._load_mission()
+            if not self._has_position():
+                return (False, "No position: the encoders are not sending")
+            if chosen is None:
+                self._load_mission()
+            else:
+                self._mission = chosen
             if self._mission is None:
                 return (False, "No valid mission loaded")
             self._cancel_hold_timer_locked()
@@ -356,7 +436,7 @@ class MissionRunnerNode(Node):
         self._finish_step()
 
     def _go_to_wall(self, plan, then, wall) -> None:
-        if (self.get_clock().now().nanoseconds - self._pose_ns) * 1e-9 > ODOM_TIMEOUT:
+        if not self._has_position():
             self._abort_mission("No fresh /odom for the wall position")
             return
         self.get_logger().info(f"Camera: {wall.message}")

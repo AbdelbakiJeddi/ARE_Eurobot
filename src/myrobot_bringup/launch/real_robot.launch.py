@@ -85,8 +85,31 @@ def generate_launch_description():
             "missions",
             "test_square.yaml",
         ]),
-        description="Mission YAML file passed to mission_runner_node.",
+        description="Mission started by the web page or by /mission/start.",
     )
+
+    team = LaunchConfiguration("team")
+    team_arg = DeclareLaunchArgument(
+        "team",
+        default_value="",
+        choices=["", "yellow", "blue"],
+        description="Our colour in a match (empty: choose it later with ros2 param set).",
+    )
+    team_missions = {
+        name: LaunchConfiguration(name) for name in ("mission_yellow", "mission_blue")
+    }
+    team_mission_args = [
+        DeclareLaunchArgument(
+            name,
+            default_value=PathJoinSubstitution([
+                FindPackageShare("myrobot_bringup"),
+                "missions",
+                name.replace("mission", "match") + ".yaml",
+            ]),
+            description="Strategy for this colour in a match.",
+        )
+        for name in team_missions
+    ]
 
     urdf_path = PathJoinSubstitution([
         FindPackageShare("myrobot_description"),
@@ -171,7 +194,9 @@ def generate_launch_description():
             params_file,
             {"use_sim_time": use_sim_time},
             {"mission_file": mission_file},
-            {"auto_start": ParameterValue(in_match, value_type=bool)},
+            {"cord_start": ParameterValue(in_match, value_type=bool)},
+            {"team": ParameterValue(team, value_type=str)},
+            team_missions,
         ],
         condition=IfCondition(PythonExpression([
             "'", mode, "' == 'tuning' or '", launch_mission, "'.lower() in ('true', '1')",
@@ -198,6 +223,8 @@ def generate_launch_description():
         camera_arg,
         launch_mission_arg,
         mission_file_arg,
+        team_arg,
+        *team_mission_args,
         camera_launch,
         robot_state_publisher,
         base_node,
