@@ -81,4 +81,4 @@ Checks protocol format vs plugin `sscanf`, PI+FF math, PID computed every 20 ms,
 ## First power-up checks
 1. Wheels off the ground.
 2. Spin each wheel forward by hand: ticks must increase. If not, flip `LEFT_ENC_SIGN` / `RIGHT_ENC_SIGN` in `config.h` or swap A/B.
-3. Send `L:2,R:2` lines: both wheels turn forward. If one turns backward, swap its motor wires. `python3 tools/check_wheels.py speed` does this step for you and stops a wheel that runs away.
+3. Send `L:2,R:2` lines: both wheels turn forward. If one turns backward, swap its motor wires. `python3 tools/check_wheels.py speed`, run from the root of the repo, does this step for you and stops a wheel that runs away.

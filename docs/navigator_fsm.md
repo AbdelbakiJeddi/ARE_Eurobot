@@ -12,17 +12,12 @@ stateDiagram-v2
     ALIGN --> DRIVE: facing the goal
     ALIGN --> IDLE: turn timed out
 
-    DRIVE --> SETTLE: within pos_tol
-    DRIVE --> BRAKE: heading error above realign_threshold
+    DRIVE --> SETTLE: within pos_tol, passed the point, or pushed off course
     DRIVE --> IDLE: no drive progress
 
-    BRAKE --> ALIGN: stopped
-
     SETTLE --> ORIENT: stopped within pos_tol
-    SETTLE --> CREEP: stopped off the point
-    SETTLE --> IDLE: no creep attempts left
-
-    CREEP --> SETTLE: close enough, passed it, or timed out
+    SETTLE --> ALIGN: pushed, or stopped off the point
+    SETTLE --> IDLE: no corrections left
 
     ORIENT --> IDLE: facing the final yaw
     ORIENT --> IDLE: final turn timed out
@@ -36,17 +31,9 @@ stateDiagram-v2
         Drives straight at the profiled speed,
         steering to hold the line to the goal.
     end note
-    note right of BRAKE
-        Ramps the speed down to zero and waits
-        until the robot has really stopped.
-    end note
     note right of SETTLE
         Finishes the stop, waits for a measured stop,
         then checks the distance to the goal.
-    end note
-    note right of CREEP
-        Faces the goal, then drives at creep_speed.
-        Backwards if the goal is behind the robot.
     end note
     note right of ORIENT
         Turns in place to the final yaw.
@@ -63,11 +50,19 @@ A goal only succeeds from **ORIENT**. From any state it fails and goes to **IDLE
 |---|---|---|
 | ALIGN | Turns in place to face the goal point | turn rate only |
 | DRIVE | Drives straight with the speed profiler, steering to hold the line | speed and turn rate |
-| BRAKE | Ramps the speed down to zero before a re-align | decreasing speed |
 | SETTLE | Finishes the stop, waits for a measured stop, then checks the distance | speed to zero |
-| CREEP | Faces the goal, then moves slowly toward it (backwards if it is behind) | small speed, turn rate |
 | ORIENT | Turns in place to the final yaw | turn rate only |
 | IDLE | Waits for a goal | zero |
+
+## Stopping on the point
+
+The speed follows `v = -a·dt + √((a·dt)² + 2·a·d)`. The `a·dt` part leaves room for the distance driven before the next command. The motors also react late, so the distance `d` is counted `brake_lead` (0.1 s) of driving shorter than it is. Raise `brake_lead` if the robot rolls past the point, lower it if it crawls at the end.
+
+DRIVE ends within `pos_tol`, or when the robot is near the point (3 × `pos_tol`) but moving away from it. SETTLE then waits for a real stop and measures:
+
+- within `pos_tol`: ORIENT.
+- pushed more than `realign_threshold` off course: ALIGN again. This is not limited.
+- stopped off the point: ALIGN again, at most `max_corrections` (2) times. It drives backwards if the point is behind.
 
 ## When a goal fails
 
@@ -75,8 +70,8 @@ A goal only succeeds from **ORIENT**. From any state it fails and goes to **IDLE
 |---|---|
 | any | no odometry for `odom_timeout` |
 | ALIGN, ORIENT | state lasts longer than `max_state_time` |
-| DRIVE | no distance progress for `progress_timeout` while driving |
-| SETTLE | still off the point after `max_creeps` attempts |
+| DRIVE | less than `progress_epsilon` closer in `progress_timeout` |
+| SETTLE | still off the point after `max_corrections` corrections |
 | any | goal cancelled |
 | any | blocked: the robot is told to move but almost does not |
 

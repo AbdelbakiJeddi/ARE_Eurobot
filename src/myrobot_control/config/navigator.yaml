@@ -16,10 +16,8 @@ navigator_node:
     reverse_angle: 1.75
     settle_debounce: 3
     settle_timeout: 1.5
-    creep_speed: 0.05
-    creep_timeout: 3.0
-    creep_tol: 0.01
-    max_creeps: 2
+    brake_lead: 0.1
+    max_corrections: 2
     odom_timeout: 0.5
     max_state_time: 10.0
     progress_timeout: 10.0

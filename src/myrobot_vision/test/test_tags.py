@@ -1,5 +1,7 @@
 """Find tags and measure stones in drawn pictures of the table. Needs OpenCV."""
 
+from __future__ import annotations
+
 import pathlib
 import sys
 import types

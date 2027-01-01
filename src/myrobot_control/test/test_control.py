@@ -8,8 +8,7 @@ import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
-from myrobot_control.fsm import NavConfig, NavFSM, NavState, StepStatus
-from myrobot_control.profile import TrapezoidalProfile
+from myrobot_control.fsm import NavConfig, NavFSM, NavState, StepStatus, TrapezoidalProfile
 from myrobot_control.sim import SCENARIOS, ScriptedRobot, SimRobot, run_goal
 
 DT = 0.05
@@ -27,10 +26,6 @@ def run_ticks(fsm, robot, count, **kwargs):
         if outs[-1].status is not StepStatus.RUNNING:
             break
     return outs
-
-
-def coast_past(robot):
-    robot.x = robot.odom_x = 0.03
 
 
 class TestProfile(unittest.TestCase):
@@ -80,17 +75,23 @@ class TestSimulatedGoals(unittest.TestCase):
 
     def test_straight_leg_settles_before_the_final_turn(self) -> None:
         seq = self.run_scenario("straight").sequence
-        self.assertEqual(seq[:3], ["ALIGN", "DRIVE", "SETTLE"])
-        self.assertEqual(seq[-1], "ORIENT")
-        self.assertNotIn("BRAKE", seq)
+        self.assertEqual(seq, ["ALIGN", "DRIVE", "SETTLE", "ORIENT"])
+
+    def test_early_braking_needs_no_correction(self) -> None:
+        for lag in (0.05, 0.09, LAG):
+            for name in ("straight", "turn_90", "offset_start"):
+                with self.subTest(lag=lag, scenario=name):
+                    self.assertEqual(self.run_scenario(name, lag=lag).sequence.count("SETTLE"), 1)
+        late = self.run_scenario("straight", config=NavConfig(brake_lead=0.0))
+        self.assertGreater(late.sequence.count("SETTLE"), 1)
 
     def test_bump_brakes_to_a_stop_before_turning_back(self) -> None:
         res = self.run_scenario("bump")
         self.assertArrived(res)
         states = res.states
-        first = states.index("BRAKE")
+        first = states.index("SETTLE")
         last = first
-        while states[last + 1] == "BRAKE":
+        while states[last + 1] == "SETTLE":
             last += 1
         self.assertEqual(states[first - 1], "DRIVE")
         self.assertEqual(states[last + 1], "ALIGN")
@@ -138,9 +139,12 @@ class TestBlocked(unittest.TestCase):
         self.assertLess(res.time, 0.5)
 
     def test_slow_touch_is_never_called_blocked(self) -> None:
-        config = NavConfig(progress_timeout=2.0).for_goal(v_max=0.05)
-        res = run_goal(NavFSM(config), WallAhead(0.1, lag=LAG), (0.2, 0.0, 0.0))
-        self.assertIs(res.status, StepStatus.ABORTED)
+        for v_max in (0.05, 0.02):
+            with self.subTest(v_max=v_max):
+                config = NavConfig(progress_timeout=2.0).for_goal(v_max=v_max)
+                res = run_goal(NavFSM(config), WallAhead(0.1, lag=LAG), (0.2, 0.0, 0.0))
+                self.assertIs(res.status, StepStatus.ABORTED)
+                self.assertIn("progress", res.message)
 
     def test_no_false_alarm_with_slow_motors_and_late_odometry(self) -> None:
         for lag in (0.0, LAG, 0.25):
@@ -172,7 +176,7 @@ class TestBackward(unittest.TestCase):
             NavFSM(), SimRobot(lag=LAG), (-1.0, 0.0, 0.0), backward=True, heading_kick=(2.0, 0.44)
         )
         self.assertTrue(res.arrived, res.message)
-        self.assertIn("BRAKE", res.sequence)
+        self.assertEqual(res.sequence[:4], ["ALIGN", "DRIVE", "SETTLE", "ALIGN"])
 
 
 class TestNearlyThere(unittest.TestCase):
@@ -239,28 +243,34 @@ class TestScriptedStates(unittest.TestCase):
         self.assertIn("progress", outs[-1].message)
         self.assertEqual((outs[-1].v, outs[-1].w), (0.0, 0.0))
 
-    def test_creep_gives_up_after_max_attempts(self) -> None:
-        fsm = NavFSM(NavConfig(creep_timeout=0.2))
-        robot = ScriptedRobot(x=0.019, yaw=math.pi)
-        res = run_goal(
-            fsm, robot, (0.0, 0.0, 0.0),
-            on_tick=lambda i, r: coast_past(r) if i == 1 else None,
-        )
+    def test_gives_up_after_the_last_correction(self) -> None:
+        fsm, robot = NavFSM(), ScriptedRobot(x=0.019)
+
+        def roll_away(_i, r) -> None:
+            r.odom_x = r.odom_x + 0.01 if fsm.state is NavState.DRIVE else 0.03
+
+        res = run_goal(fsm, robot, (0.0, 0.0, 0.0), on_tick=roll_away)
         self.assertEqual(res.status, StepStatus.ABORTED)
         self.assertIn("short", res.message)
-        self.assertEqual(res.sequence, ["SETTLE", "CREEP", "SETTLE", "CREEP", "SETTLE"])
-
-    def test_creeps_backwards_when_the_goal_is_behind(self) -> None:
-        fsm = NavFSM(NavConfig(creep_timeout=0.3))
-        robot = ScriptedRobot(x=0.015, yaw=0.0)
-        res = run_goal(
-            fsm, robot, (0.0, 0.0, 0.0),
-            on_tick=lambda i, r: coast_past(r) if i == 1 else None,
+        self.assertEqual(
+            res.sequence, ["SETTLE", "ALIGN", "DRIVE", "SETTLE", "ALIGN", "DRIVE", "SETTLE"]
         )
-        creep_speeds = [v for state, v, _ in res.trace if state == "CREEP"]
-        self.assertTrue(creep_speeds)
-        self.assertLess(min(creep_speeds), 0.0)
-        self.assertTrue(all(v <= 0.0 for v in creep_speeds))
+
+    def test_corrects_backwards_when_the_goal_is_behind(self) -> None:
+        robot = SimRobot(lag=LAG)
+        yaws = []
+
+        def roll_past(i, r) -> None:
+            if i == 1:
+                r.x = r.odom_x = 0.03
+            yaws.append(abs(r.yaw))
+
+        res = run_goal(NavFSM(), robot, (0.0, 0.0, 0.0), start=(0.015, 0.0, 0.0), on_tick=roll_past)
+        self.assertTrue(res.arrived, res.message)
+        speeds = [v for state, v, _ in res.trace if state == "DRIVE"]
+        self.assertLess(min(speeds), 0.0)
+        self.assertLessEqual(max(speeds), 0.0)
+        self.assertLess(max(yaws), 0.2)
 
     def test_starting_on_the_goal_skips_driving(self) -> None:
         res = run_goal(NavFSM(), ScriptedRobot(), (0.005, 0.0, 0.0))

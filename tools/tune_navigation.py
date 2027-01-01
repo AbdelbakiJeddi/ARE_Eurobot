@@ -138,7 +138,7 @@ def main() -> None:
             print("\n[1] In-Place Rotation Test")
             print("[2] Straight Drive Test")
             print("[3] Tune Turn Params")
-            print("[4] Tune Drive/Profiler/Creep Params")
+            print("[4] Tune Drive Params")
             print("[q] Quit")
             choice = input("Select: ").strip().lower()
             if choice == "1":
@@ -153,7 +153,7 @@ def main() -> None:
                     if val:
                         tuner.set_param(p, float(val))
             elif choice == "4":
-                for p in ["kp_drive", "kd_drive", "v_max", "a_max", "pos_tol", "realign_threshold", "creep_speed"]:
+                for p in ["kp_drive", "kd_drive", "v_max", "a_max", "pos_tol", "realign_threshold", "brake_lead"]:
                     val = input(f"{p} (blank=skip): ").strip()
                     if val:
                         tuner.set_param(p, float(val))

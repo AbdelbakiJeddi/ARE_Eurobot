@@ -64,7 +64,7 @@ button:focus-visible,input:focus-visible,.b input:focus-visible+span{outline:3px
 
 <section class="band main"><div class="in">
 <h1>How the navigator FSM and speed profiler work</h1>
-<p>The robot does not simply drive to a point and stop. It turns, accelerates under a discrete-safe braking curve, brakes if knocked off course, waits for a real measured stop, and creeps back in if motor lag leaves it short. Pick a scenario or raise the lag to watch every state fire.</p>
+<p>The robot does not simply drive to a point and stop. It turns, accelerates under a discrete-safe braking curve, stops and turns again if knocked off course, waits for a real measured stop, and turns and drives again if it stopped off the point. Pick a scenario or raise the lag to watch every state fire.</p>
 
 <div class="ctl-top">
  <fieldset id="fsc"><legend>Scenario (from <code>sim.py</code>)</legend></fieldset>
@@ -90,7 +90,7 @@ button:focus-visible,input:focus-visible,.b input:focus-visible+span{outline:3px
 
 <section class="band"><div class="in">
 <h2>Commanded profile vs real robot speed</h2>
-<p>The shaded curve is the speed commanded by <code>TrapezoidalProfile</code> and <code>CREEP</code>. The dark line is what the wheel encoders actually measure after motor lag, coasting (<code>1.0 m/s²</code>), and 900 ticks/rev quantisation. Click any state in the hero panel or scrub the slider to see both graphs move together.</p>
+<p>The shaded curve is the speed commanded by <code>TrapezoidalProfile</code>. The dark line is what the wheel encoders actually measure after motor lag, coasting (<code>1.0 m/s²</code>), and 900 ticks/rev quantisation. Click any state in the hero panel or scrub the slider to see both graphs move together.</p>
 <figure style="margin-top:18px"><svg id="speed" role="img" aria-label="Commanded and measured forward speed over time"></svg></figure>
 <div class="small muted" id="speed-note" style="margin-top:8px"></div>
 </div></section>
@@ -100,7 +100,7 @@ button:focus-visible,input:focus-visible,.b input:focus-visible+span{outline:3px
   <h2>Why the braking curve subtracts <code>a·dt</code></h2>
   <p>In discrete time (<code>dt = 50 ms</code> at 20 Hz), the robot keeps moving during the step before the next command arrives. If you use the continuous textbook curve <code>√(2·a·d)</code>, you can ask for a speed that cannot brake to zero in the distance left after this step.</p>
   <div class="eq">d = a_max · dt<br>v_brake = -d + √(d² + 2 · a_max · max(dist, 0))<br>target = min(v_max, v_brake)</div>
-  <p>That exact formula in <code>profile.py</code> guarantees the remaining distance after moving <code>v·dt</code> still covers the braking parabola. Slide <code>dt</code> up to see how big the safety gap gets near the goal.</p>
+  <p>That exact formula in <code>fsm.py</code> guarantees the remaining distance after moving <code>v·dt</code> still covers the braking parabola. Slide <code>dt</code> up to see how big the safety gap gets near the goal.</p>
   <div style="display:grid;grid-template-columns:1fr;gap:8px;margin-top:18px">
    <label class="r">Control step <code>dt</code> <output id="odt"></output><input type="range" id="idt" min="20" max="250" step="10" value="50"></label>
    <label class="r">Braking accel <code>a_max</code> <output id="oenva"></output><input type="range" id="ienva" min="0.10" max="1.20" step="0.05" value="0.20"></label>
@@ -112,13 +112,13 @@ button:focus-visible,input:focus-visible,.b input:focus-visible+span{outline:3px
 </div></section>
 
 <section class="band rule"><div class="in">
-<h2>How the six states hand off</h2>
+<h2>How the four states hand off</h2>
 <p>Every goal starts in <code>ALIGN</code> (or skips straight to <code>SETTLE</code> if already within <code>pos_tol = 20 mm</code>). Only <code>ORIENT</code> can declare success. States lit in bold were visited in the selected scenario; the current state at the time slider is highlighted in magenta.</p>
-<figure style="margin-top:18px"><svg id="fsm-svg" viewBox="0 0 1120 340" role="img" aria-label="Navigation finite state machine diagram"></svg></figure>
+<figure style="margin-top:18px"><svg id="fsm-svg" viewBox="0 0 1120 260" role="img" aria-label="Navigation finite state machine diagram"></svg></figure>
 </div></section>
 
 <section class="band rule"><div class="in">
-<h2>Why <code>BRAKE</code>, <code>CREEP</code>, and the discrete curve matter</h2>
+<h2>What early braking and the discrete curve change</h2>
 <p>Same scenario and current slider settings, comparing three versions of the navigator side by side:</p>
 <div class="cmp" id="cmp"></div>
 </div></section>
@@ -130,11 +130,11 @@ button:focus-visible,input:focus-visible,.b input:focus-visible+span{outline:3px
  <div><h3>No obstacle or vision link yet</h3><code>navigator_node</code> drives blindly to any <code>/navigate_to_pose</code> goal. It does not check lidar or call <code>/vision/measure_wall</code> to align before grabbing stones.</div>
  <div><h3>Check encoder ticks first</h3><code>robot.yaml</code> uses <code>ticks_per_rev = 900</code> while older CAD notes mention <code>1320</code> for a 1:30 gearbox. Verify 10 hand turns before trusting distance errors.</div>
 </div>
-<p class="small" style="margin-top:26px">Exact JS port of <code>myrobot_control/fsm.py</code>, <code>profile.py</code>, and <code>sim.py</code> (5 ms physics substeps, 20 ms encoder windows, 50 ms control tick, 1.0 m/s² coast decel, 66 mm wheels, 264 mm track). Wheel slip, battery sag, and table joints are not modelled.</p>
+<p class="small" style="margin-top:26px">Exact JS port of <code>myrobot_control/fsm.py</code> and <code>sim.py</code>, without the blocked check (5 ms physics substeps, 20 ms encoder windows, 50 ms control tick, 1.0 m/s² coast decel, 66 mm wheels, 264 mm track). Wheel slip, battery sag, and table joints are not modelled.</p>
 </div></section>
 
 <script id="math">
-// Exact logic from ARE_Eurobot/src/myrobot_control/myrobot_control/{fsm.py,profile.py,sim.py}.
+// Exact logic from ARE_Eurobot/src/myrobot_control/myrobot_control/{fsm.py,sim.py}.
 // Metres, radians, seconds; x forward, y left. No DOM code here so Node can verify it.
 const TWO_PI = 2.0 * Math.PI;
 const normAngle = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -155,10 +155,8 @@ const DEFAULT_CFG = Object.freeze({
   reverse_angle: 1.75,
   settle_debounce: 3,
   settle_timeout: 1.5,
-  creep_speed: 0.05,
-  creep_timeout: 3.0,
-  creep_tol: 0.01,
-  max_creeps: 2,
+  brake_lead: 0.1,
+  max_corrections: 2,
   odom_timeout: 0.5,
   max_state_time: 10.0,
   progress_timeout: 10.0,
@@ -204,7 +202,6 @@ class NavFSM {
   constructor(config = {}, opts = {}) {
     this.config = { ...DEFAULT_CFG, ...config };
     this.naiveProfiler = !!opts.naiveProfiler;
-    this.disableCreep = !!opts.disableCreep;
     this.profile = new TrapezoidalProfile(this.config.v_max, this.config.a_max, this.naiveProfiler);
     this.state = 'IDLE';
     this._v_filt = 0.0;
@@ -216,7 +213,9 @@ class NavFSM {
     const y0 = pose_known ? cy : 0.0;
     this._tx = tx; this._ty = ty; this._tyaw = tyaw;
     this._bearing = Math.atan2(ty - y0, tx - x0);
-    this._creeps = 0;
+    this._corrections = 0;
+    this._pushed = false;
+    this._backward = false;
     this._v_filt = 0.0;
     this._last_progress = now_sec;
     this.profile.reset();
@@ -235,10 +234,12 @@ class NavFSM {
       return this._finish('ABORTED', `Odometry stale (${odom_age.toFixed(2)}s > ${c.odom_timeout}s)`, to_go, 0);
     }
     const elapsed = now_sec - this._state_entry;
+    const drive_yaw = this._backward ? pyaw + Math.PI : pyaw;
+    const way = this._backward ? -1.0 : 1.0;
 
     if (this.state === 'ALIGN') {
       if (elapsed > c.max_state_time) return this._finish('ABORTED', 'Turn toward the goal timed out', to_go, 0);
-      const err = normAngle(this._bearing - pyaw);
+      const err = normAngle(this._bearing - drive_yaw);
       if (this._aligned(err, yaw_rate)) {
         this._bearing = bearing;
         this._enterDrive(now_sec, to_go);
@@ -248,68 +249,45 @@ class NavFSM {
     }
 
     if (this.state === 'DRIVE') {
-      if (to_go > 3.0 * c.pos_tol) this._bearing = bearing;
-      const err = normAngle(this._bearing - pyaw);
-      if (to_go < c.pos_tol) {
+      const far = to_go > 3.0 * c.pos_tol;
+      if (far) this._bearing = bearing;
+      const err = normAngle(this._bearing - drive_yaw);
+      this._closest = Math.min(this._closest, to_go);
+      this._pushed = far && Math.abs(err) > c.realign_threshold;
+      const passed = !far && to_go > this._closest + 0.5 * c.pos_tol;
+      if (to_go < c.pos_tol || this._pushed || passed) {
         this._enter('SETTLE', now_sec);
-        return this._out(to_go, err, this.profile.step(0.0, dt), 0);
-      }
-      if (to_go > 3.0 * c.pos_tol && Math.abs(err) > c.realign_threshold) {
-        this._enter('BRAKE', now_sec);
-        return this._out(to_go, err, this.profile.step(0.0, dt), 0);
+        return this._out(to_go, err, way * this.profile.step(0.0, dt), 0);
       }
       if (to_go < this._best_dist - c.progress_epsilon) {
         this._best_dist = to_go;
         this._last_progress = now_sec;
-      } else if (this.profile.speed > c.lin_thresh && now_sec - this._last_progress > c.progress_timeout) {
+      } else if (now_sec - this._last_progress > c.progress_timeout) {
         return this._finish('ABORTED', `No drive progress for ${c.progress_timeout.toFixed(1)}s`, to_go, err);
       }
-      return this._out(to_go, err, this.profile.step(to_go, dt), this._hold(err, yaw_rate));
-    }
-
-    if (this.state === 'BRAKE') {
-      const v = this.profile.step(0.0, dt);
-      if (this._stopped(v) || elapsed > c.settle_timeout + c.v_max / c.a_max) {
-        this._bearing = bearing;
-        this._enter('ALIGN', now_sec);
-        return this._out(to_go, 0, 0, 0);
-      }
-      return this._out(to_go, 0, v, 0);
+      const v = this.profile.step(to_go - c.brake_lead * this.profile.speed, dt);
+      return this._out(to_go, err, way * v, this._hold(err, yaw_rate));
     }
 
     if (this.state === 'SETTLE') {
       const v = this.profile.step(0.0, dt);
-      if (this._stopped(v) || elapsed > c.settle_timeout) {
+      if (this._stopped(v) || elapsed > c.settle_timeout + c.v_max / c.a_max) {
         if (to_go <= c.pos_tol) {
           this._enter('ORIENT', now_sec);
-        } else if (this.disableCreep || this._creeps >= c.max_creeps) {
-          return this._finish('ABORTED', `Stopped ${Math.round(to_go * 100)} cm short of the target`, to_go, 0);
-        } else {
-          this._creeps += 1;
-          this._bearing = bearing;
-          this._creep_best = to_go;
-          this._creep_v = 0.0;
-          this._reverse = Math.abs(normAngle(bearing - pyaw)) > c.reverse_angle;
-          this._enter('CREEP', now_sec);
+          return this._out(to_go, 0, 0, 0);
         }
-      }
-      return this._out(to_go, 0, v, 0);
-    }
-
-    if (this.state === 'CREEP') {
-      if (to_go < c.creep_tol || to_go > this._creep_best + 0.5 * c.pos_tol || elapsed > c.creep_timeout) {
-        this._enter('SETTLE', now_sec);
+        if (!this._pushed) {
+          if (this._corrections >= c.max_corrections) {
+            return this._finish('ABORTED', `Stopped ${Math.round(to_go * 100)} cm short of the target`, to_go, 0);
+          }
+          this._corrections += 1;
+          this._backward = Math.abs(normAngle(bearing - pyaw)) > c.reverse_angle;
+        }
+        this._bearing = bearing;
+        this._enter('ALIGN', now_sec);
         return this._out(to_go, 0, 0, 0);
       }
-      const offset = this._reverse ? Math.PI : 0.0;
-      const err = normAngle(this._bearing - pyaw - offset);
-      if (this._aligned(err, yaw_rate)) {
-        this._creep_v = Math.min(c.creep_speed, this._creep_v + 0.5 * c.a_max * dt);
-        const sign = this._reverse ? -1.0 : 1.0;
-        return this._out(to_go, err, sign * this._creep_v, this._hold(err, yaw_rate));
-      }
-      this._creep_v = 0.0;
-      return this._out(to_go, err, 0, this._turn(err));
+      return this._out(to_go, 0, way * v, 0);
     }
 
     if (this.state === 'ORIENT') {
@@ -347,6 +325,7 @@ class NavFSM {
   _enterDrive(now_sec, to_go) {
     this.profile.reset();
     this._best_dist = to_go;
+    this._closest = to_go;
     this._last_progress = now_sec;
     this._enter('DRIVE', now_sec);
   }
@@ -442,7 +421,7 @@ function runScenario(scenarioKey, cfg = {}, lag = 0.12, opts = {}, max_time = 30
       t, x: robot.x, y: robot.y, yaw: robot.yaw,
       v_cmd: out.v, v_meas: robot.v_meas, w_cmd: out.w, w_meas: robot.yaw_rate,
       state: st, dist: out.dist, err: out.err,
-      reverse: !!fsm._reverse && st === 'CREEP',
+      reverse: fsm._backward && st === 'DRIVE',
     });
     if (out.status !== 'RUNNING') { status = out.status; message = out.message; break; }
     if (t >= max_time) { status = 'ABORTED'; message = `Not finished within ${max_time} s`; break; }
@@ -464,14 +443,12 @@ const INK = '#15140f', HOT = '#c40046';
 const STATE_LIST = [
   ['ALIGN',  'Turns in place to face the goal point'],
   ['DRIVE',  'Follows the speed profiler, holding the line'],
-  ['BRAKE',  'Stops cleanly when heading error > 20°'],
-  ['SETTLE', 'Finishes stopping, waits for measured stop'],
-  ['CREEP',  'Slow move (0.05 m/s), reverses if behind'],
+  ['SETTLE', 'Waits for a measured stop, then checks the distance'],
   ['ORIENT', 'Turns in place to the final yaw'],
 ];
 const STATE_COLOR = {
-  ALIGN: '#4f46e5', DRIVE: '#c40046', BRAKE: '#d97706',
-  SETTLE: '#0f766e', CREEP: '#7c3aed', ORIENT: '#0284c7', IDLE: '#6d6a62',
+  ALIGN: '#4f46e5', DRIVE: '#c40046',
+  SETTLE: '#0f766e', ORIENT: '#0284c7', IDLE: '#6d6a62',
 };
 
 const unit = (el, w) => w / (el.clientWidth || w);
@@ -499,8 +476,8 @@ function computeBounds(res) {
 }
 
 function build() {
-  const cfg = { v_max: vMax, a_max: aMax };
-  const opts = mode === 'naive' ? { naiveProfiler: true } : mode === 'nocreep' ? { disableCreep: true } : {};
+  const cfg = { v_max: vMax, a_max: aMax, ...(mode === 'late' ? { brake_lead: 0 } : {}) };
+  const opts = mode === 'naive' ? { naiveProfiler: true } : {};
   R = runScenario(scKey, cfg, lag, opts);
   const vb = computeBounds(R);
   viewW = vb.w;
@@ -650,7 +627,7 @@ function drawEnvelope() {
   o += `<circle cx="${sx(0.05)}" cy="${sy(stopSafe)}" r="5" fill="var(--ray)"/>`;
   o += `<circle cx="${sx(0.05)}" cy="${sy(stopNaive)}" r="5" fill="var(--edge)"/>`;
   o += `<text x="${sx(0.28)}" y="${sy(pNaive.brakingSpeed(0.28, envDt)) - 10}" font-size="13" font-weight="700" fill="var(--soft)">naive √(2·a·d)</text>`;
-  o += `<text x="${sx(0.30)}" y="${sy(pSafe.brakingSpeed(0.30, envDt)) + 20}" font-size="13" font-weight="700" fill="var(--ray)">profile.py (discrete-safe)</text>`;
+  o += `<text x="${sx(0.30)}" y="${sy(pSafe.brakingSpeed(0.30, envDt)) + 20}" font-size="13" font-weight="700" fill="var(--ray)">fsm.py (discrete-safe)</text>`;
   el.innerHTML = o;
 }
 
@@ -659,9 +636,7 @@ function drawFsm(active) {
   const nodes = {
     ALIGN:  [150, 120, 'turn to goal'],
     DRIVE:  [380, 120, 'profiled drive'],
-    BRAKE:  [380, 265, 'err > 20°'],
     SETTLE: [620, 120, 'wait stopped'],
-    CREEP:  [620, 265, '0.05 m/s'],
     ORIENT: [860, 120, 'final yaw'],
     IDLE:   [1045, 120, 'done / abort'],
   };
@@ -674,14 +649,12 @@ function drawFsm(active) {
   s += arrow(60, 120, 92, 120, '', 0, 0);
   s += arrow(212, 120, 318, 120, 'aligned', 265, 108, visited.has('ALIGN') && visited.has('DRIVE'));
   s += arrow(442, 120, 558, 120, '≤ 20 mm', 500, 108, visited.has('DRIVE') && visited.has('SETTLE'));
-  s += arrow(364, 154, 364, 228, 'err > 20°', 318, 196, visited.has('BRAKE'));
-  s += `<path d="M318 265 L150 265 L150 156" fill="none" stroke="${visited.has('BRAKE') ? 'var(--ray)' : 'var(--edge)'}" stroke-width="${visited.has('BRAKE') ? 3 : 2}" marker-end="url(#arr)"/>`;
-  s += `<text x="234" y="255" font-size="11.5" font-weight="600" text-anchor="middle" fill="var(--soft)">stopped</text>`;
+  const again = R.seq.filter(name => name === 'SETTLE').length > 1;
+  s += `<path d="M620 154 L620 235 L150 235 L150 162" fill="none" stroke="${again ? 'var(--ray)' : 'var(--edge)'}" stroke-width="${again ? 3 : 2}" marker-end="url(#arr)"/>`;
+  s += `<text x="385" y="225" font-size="11.5" font-weight="600" text-anchor="middle" fill="var(--soft)">pushed more than 20° off, or stopped off the point (2 corrections at most)</text>`;
   s += arrow(682, 120, 798, 120, '≤ 20 mm', 740, 108, visited.has('SETTLE') && visited.has('ORIENT'));
-  s += arrow(602, 154, 602, 228, 'off point', 556, 196, visited.has('CREEP'));
-  s += arrow(638, 228, 638, 156, 'close / past', 690, 196, visited.has('CREEP'));
   s += arrow(922, 120, 986, 120, 'ok', 954, 108, R.status === 'SUCCEEDED');
-  s += `<text x="560" y="34" font-size="12" text-anchor="middle" fill="var(--soft)">Any state → IDLE on stale odom (&gt;0.5 s) or cancel  |  ALIGN / ORIENT timeout (10 s)  |  DRIVE no progress (10 s)  |  SETTLE max_creeps = 2</text>`;
+  s += `<text x="560" y="34" font-size="12" text-anchor="middle" fill="var(--soft)">Any state → IDLE on stale odom (&gt;0.5 s) or cancel  |  ALIGN / ORIENT timeout (10 s)  |  DRIVE no progress (10 s)  |  SETTLE no corrections left</text>`;
 
   for (const [name, [x, y, sub]] of Object.entries(nodes)) {
     const isNow = name === active;
@@ -699,9 +672,9 @@ function drawFsm(active) {
 function drawComparisons() {
   const cfg = { v_max: vMax, a_max: aMax };
   const items = [
-    ['Real navigator', runScenario(scKey, cfg, lag, {}), 'Discrete-safe braking + up to 2 CREEP corrections.'],
+    ['Real navigator', runScenario(scKey, cfg, lag, {}), 'Brakes 0.1 s early, then corrects at most twice.'],
     ['Naive √(2·a·d)', runScenario(scKey, cfg, lag, { naiveProfiler: true }), 'Drops the -a·dt safety term; commands slightly faster near the goal.'],
-    ['No CREEP recovery', runScenario(scKey, cfg, lag, { disableCreep: true }), 'Aborts in SETTLE if motor lag/coasting stops it outside 20 mm.'],
+    ['No early braking', runScenario(scKey, { ...cfg, brake_lead: 0 }, lag, {}), 'Rolls past the point when the motors react late, then has to come back.'],
   ];
   $('cmp').innerHTML = items.map(([title, res, desc]) => {
     const ok = res.status === 'SUCCEEDED';
@@ -779,7 +752,7 @@ $('fsc').insertAdjacentHTML('beforeend', Object.entries(SCENARIOS).map(([k, s]) 
   `<div class="b"><input type="radio" name="sc" value="${k}"${k === scKey ? ' checked' : ''}><span>${s.label}</span></div>`).join(''));
 $('fsc').onchange = e => { scKey = e.target.value; restart(); };
 
-$('fmode').insertAdjacentHTML('beforeend', [['real', 'Real FSM'], ['naive', 'Naive √(2ad)'], ['nocreep', 'No CREEP']].map(([k, t]) =>
+$('fmode').insertAdjacentHTML('beforeend', [['real', 'Real FSM'], ['naive', 'Naive √(2ad)'], ['late', 'No early braking']].map(([k, t]) =>
   `<div class="b"><input type="radio" name="mode" value="${k}"${k === mode ? ' checked' : ''}><span>${t}</span></div>`).join(''));
 $('fmode').onchange = e => { mode = e.target.value; restart(); };
 

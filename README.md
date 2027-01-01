@@ -24,10 +24,10 @@ Minimal, self-contained ROS 2 navigation stack for our Eurobot 2027 robot. No `r
 
 | Node | Package | Job |
 | --- | --- | --- |
-| `base_node` | `myrobot_hardware` | Serial to MCU (`/cmd_vel` → wheels, encoders → `/wheel/odom` + `/joint_states`). If the motor board restarts and its tick counters go back to 0, the position is kept |
+| `base_node` | `myrobot_hardware` | Serial to MCU (`/cmd_vel` → wheels, encoders → `/wheel/odom` + `/joint_states`) |
 | `imu_node` | `myrobot_localization` | Calibrated MPU6050 I2C driver → `/imu/data_raw` |
 | `localization_node` | `myrobot_localization` | 2D EKF (`/wheel/odom` + gyro Z + future `/pose_anchor`) → `/odom` + TF |
-| `navigator_node` | `myrobot_control` | `/navigate_to_pose` action server: turn, drive, stop and verify, final turn (brakes before re-aligning, creeps if it stops off the point) |
+| `navigator_node` | `myrobot_control` | `/navigate_to_pose` action server: turn, drive, stop and check, final turn (turns and drives again if it was pushed or stopped off the point) |
 | `mission_runner_node` | `myrobot_control` | Optional: runs named-waypoint YAML missions via `/navigate_to_pose`, and goes to touch a stone wall with `task: APPROACH_WALL` |
 
 Other packages:
@@ -74,9 +74,9 @@ ros2 launch myrobot_bringup real_robot.launch.py launch_mission:=true mission_fi
 | `NEARLY_THERE:<step>` | almost at the goal: the next action can get ready, but the robot still moves |
 | `BLOCKED:<step>` | something holds the robot: motors stopped, it tries again after 1 s, 3 times, then stops the mission |
 
-`NEARLY_THERE` comes once for every drive, so an `APPROACH_WALL` step sends it up to three times. How both are measured: [docs/navigator_fsm.md](docs/navigator_fsm.md).
+`NEARLY_THERE` comes once for every drive, and an `APPROACH_WALL` step has up to three drives. A blocked drive that is tried again can send it again. How both are measured: [docs/navigator_fsm.md](docs/navigator_fsm.md).
 
-The acceleration is `a_max` in `src/myrobot_control/config/navigator.yaml`. It is 0.4 m/s² and only tested in simulation. If the wheels slip or the load shakes, go back to 0.2. If it is calm, try 0.6.
+The acceleration is `a_max` in `src/myrobot_control/config/navigator.yaml`. It is 0.4 m/s² and only tested in simulation. If the wheels slip or the load shakes, go back to 0.2. If it is calm, try 0.6. After a change, run `colcon build` and restart the launch.
 
 ### Approach a stone wall
 

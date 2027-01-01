@@ -152,8 +152,6 @@ class BaseNode(Node):
         if reading is not None:
             self._last_rx_time = now
             x, y, yaw, v_meas, w_meas = self.odom.update(reading)
-            if self.odom.restarted:
-                self.get_logger().warn("Motor board restarted: position kept")
             self._publish_odom(x, y, yaw, v_meas, w_meas)
             if self._joint_pub is not None:
                 self._publish_joints(reading, dt)

@@ -9,7 +9,6 @@ DEFAULT_WHEEL_RADIUS = 0.033      # m, from the CAD
 DEFAULT_WHEEL_SEPARATION = 0.264  # m, from the CAD
 DEFAULT_TICKS_PER_REV = 900.0
 TWO_PI = 2.0 * math.pi
-RESTART_TURNS = 0.1
 
 
 @dataclass(frozen=True)
@@ -121,7 +120,6 @@ class WheelOdometry:
         self.v = 0.0
         self.w = 0.0
 
-        self.restarted = False
         self._initialized = False
         self._prev_left_ticks = 0
         self._prev_right_ticks = 0
@@ -134,21 +132,7 @@ class WheelOdometry:
         self.w = 0.0
         self._initialized = False
 
-    def _counters_restarted(self, reading: EncoderReading) -> bool:
-        limit = RESTART_TURNS * self.ticks_per_rev
-        near_zero = max(abs(reading.left_ticks), abs(reading.right_ticks)) <= limit
-        jump = max(
-            abs(reading.left_ticks - self._prev_left_ticks),
-            abs(reading.right_ticks - self._prev_right_ticks),
-        )
-        return near_zero and jump > limit
-
     def update(self, reading: EncoderReading) -> tuple[float, float, float, float, float]:
-        self.restarted = self._initialized and self._counters_restarted(reading)
-        if self.restarted:
-            self._prev_left_ticks = 0
-            self._prev_right_ticks = 0
-
         if not self._initialized:
             self._prev_left_ticks = reading.left_ticks
             self._prev_right_ticks = reading.right_ticks

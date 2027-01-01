@@ -9,7 +9,7 @@ Work freely in your own area and on your own branch. No permission is needed for
 1. Start from the newest `main`.
 2. Make a branch: `feature/<area>-<what>` or `fix/<area>-<what>`.
 3. Do one task on it.
-4. Run `bash tools/run_tests.sh`. Vision tests need `sudo apt install python3-opencv`, otherwise most of them are skipped.
+4. Run `bash tools/run_tests.sh`. It needs `sudo apt install python3-numpy python3-yaml python3-serial python3-opencv`. Without OpenCV or pyserial, some tests are skipped.
 5. Open a pull request: what changed, and whether it was tested by **tests**, **simulation** or **real robot**.
 6. A teammate has a quick look, then merge.
 

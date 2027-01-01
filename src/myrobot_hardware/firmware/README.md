@@ -18,14 +18,21 @@ Two firmwares with the same serial protocol, so `base_node` (`src/myrobot_hardwa
 
 No command for 500 ms and the MCU stops the motors.
 
-## Tuning workflow (do this on real hardware)
+## Tuning workflow: Arduino with the L298N (do this on real hardware)
 1. **Raise the robot** so the wheels spin freely, and stop the ROS stack so the serial port is free.
 2. Flash `pid_tune.ino`, then run `python3 tools/tune_arduino_pid.py /dev/ttyUSB0` from the repo root.
 3. Run a step test, edit the gains until both wheels reach the target together without overshoot or
    steady error, then export them (menu entry 5).
-4. Paste the gains into `robot_control.ino` or `stm32f407_robot_control/Core/Inc/config.h`, flash the
-   main firmware and drive straight on the floor.
+4. Paste the gains into `robot_control.ino`, flash it and drive straight on the floor.
 5. (Optional) Repeat on the floor (loaded) for the final gains.
+
+Do not copy these gains to the STM32: its BTS7960 drivers behave differently.
+
+## Tuning workflow: STM32 with two BTS7960
+1. **Raise the robot** and stop the ROS stack.
+2. Run `python3 tools/check_wheels.py speed --ticks <ticks per turn>` from the repo root.
+3. Change the gains in `stm32f407_robot_control/Core/Inc/config.h`, build and flash.
+4. Repeat steps 2 and 3 until both wheels reach the asked speed.
 
 ## Why both wheels need their own gains
 The motors/gears/wheels are not identical. A single shared `kS`/`kV` forces the PI loop to

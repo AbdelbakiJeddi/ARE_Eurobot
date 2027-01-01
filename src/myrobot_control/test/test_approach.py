@@ -79,7 +79,7 @@ class TestApproach(unittest.TestCase):
         config = NavConfig()
         self.assertEqual(config.for_goal(), config)
         slow = config.for_goal(0.05, 0.005)
-        self.assertEqual((slow.v_max, slow.pos_tol, slow.creep_tol), (0.05, 0.005, 0.0025))
+        self.assertEqual((slow.v_max, slow.pos_tol), (0.05, 0.005))
         self.assertEqual(config.for_goal(v_max=5.0).v_max, config.v_max)
 
 

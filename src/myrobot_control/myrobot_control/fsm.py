@@ -1,4 +1,4 @@
-"""Turn-drive-turn navigation FSM: ALIGN, DRIVE, BRAKE, SETTLE, CREEP, ORIENT."""
+"""Turn-drive-turn navigation FSM: ALIGN, DRIVE, SETTLE, ORIENT."""
 
 from __future__ import annotations
 
@@ -6,7 +6,32 @@ from dataclasses import dataclass, replace
 from enum import Enum, auto
 import math
 
-from myrobot_control.profile import TrapezoidalProfile
+
+class TrapezoidalProfile:
+    def __init__(self, v_max: float = 0.3, a_max: float = 0.2) -> None:
+        self.v_max = float(v_max)
+        self.a_max = float(a_max)
+        self.speed = 0.0
+
+    def reset(self) -> None:
+        self.speed = 0.0
+
+    def step(self, distance_remaining: float, dt: float) -> float:
+        if dt <= 0.0:
+            return self.speed
+
+        d = self.a_max * dt
+        braking_speed = -d + math.sqrt(
+            d * d + 2.0 * self.a_max * max(distance_remaining, 0.0)
+        )
+        target = min(self.v_max, braking_speed)
+
+        if target > self.speed:
+            self.speed = min(target, self.speed + d)
+        else:
+            self.speed = max(target, self.speed - d)
+
+        return self.speed
 
 
 def normalize_angle(angle: float) -> float:
@@ -17,9 +42,7 @@ class NavState(Enum):
     IDLE = auto()
     ALIGN = auto()
     DRIVE = auto()
-    BRAKE = auto()
     SETTLE = auto()
-    CREEP = auto()
     ORIENT = auto()
 
 
@@ -49,10 +72,8 @@ class NavConfig:
     reverse_angle: float = 1.75
     settle_debounce: int = 3
     settle_timeout: float = 1.5
-    creep_speed: float = 0.05
-    creep_timeout: float = 3.0
-    creep_tol: float = 0.01
-    max_creeps: int = 2
+    brake_lead: float = 0.1
+    max_corrections: int = 2
     odom_timeout: float = 0.5
     max_state_time: float = 10.0
     progress_timeout: float = 10.0
@@ -65,12 +86,10 @@ class NavConfig:
     blocked_min_w: float = 0.5
 
     def for_goal(self, v_max: float = 0.0, pos_tol: float = 0.0) -> NavConfig:
-        pos_tol = pos_tol or self.pos_tol
         return replace(
             self,
             v_max=min(v_max or self.v_max, self.v_max),
-            pos_tol=pos_tol,
-            creep_tol=min(self.creep_tol, 0.5 * pos_tol),
+            pos_tol=pos_tol or self.pos_tol,
         )
 
 
@@ -119,7 +138,8 @@ class NavFSM:
         self._ty = float(target_y)
         self._tyaw = float(target_yaw)
         self._bearing = math.atan2(self._ty - y0, self._tx - x0)
-        self._creeps = 0
+        self._corrections = 0
+        self._pushed = False
         self._v_filt = 0.0
         self._last_progress = now_sec
         self._moving_at = now_sec
@@ -180,25 +200,22 @@ class NavFSM:
             return self._out(to_go, err, w=self._turn(err))
 
         if self.state is NavState.DRIVE:
-            if to_go > 3.0 * c.pos_tol:
+            far = to_go > 3.0 * c.pos_tol
+            if far:
                 self._bearing = bearing
             err = normalize_angle(self._bearing - drive_yaw)
+            self._closest = min(self._closest, to_go)
+            self._pushed = far and abs(err) > c.realign_threshold
+            passed = not far and to_go > self._closest + 0.5 * c.pos_tol
 
-            if to_go < c.pos_tol:
+            if to_go < c.pos_tol or self._pushed or passed:
                 self._enter(NavState.SETTLE, now_sec)
-                return self._out(to_go, err, v=way * self.profile.step(0.0, dt))
-
-            if to_go > 3.0 * c.pos_tol and abs(err) > c.realign_threshold:
-                self._enter(NavState.BRAKE, now_sec)
                 return self._out(to_go, err, v=way * self.profile.step(0.0, dt))
 
             if to_go < self._best_dist - c.progress_epsilon:
                 self._best_dist = to_go
                 self._last_progress = now_sec
-            elif (
-                self.profile.speed > c.lin_thresh
-                and now_sec - self._last_progress > c.progress_timeout
-            ):
+            elif now_sec - self._last_progress > c.progress_timeout:
                 return self._finish(
                     StepStatus.ABORTED,
                     f"No drive progress for {c.progress_timeout:.1f}s",
@@ -206,55 +223,29 @@ class NavFSM:
                     err,
                 )
 
-            return self._out(
-                to_go, err, v=way * self.profile.step(to_go, dt), w=self._hold(err, yaw_rate)
-            )
+            v = self.profile.step(to_go - c.brake_lead * self.profile.speed, dt)
+            return self._out(to_go, err, v=way * v, w=self._hold(err, yaw_rate))
 
-        if self.state is NavState.BRAKE:
+        if self.state is NavState.SETTLE:
             v = self.profile.step(0.0, dt)
             if self._stopped(v) or elapsed > c.settle_timeout + c.v_max / c.a_max:
+                if to_go <= c.pos_tol:
+                    self._enter(NavState.ORIENT, now_sec)
+                    return self._out(to_go, 0.0)
+                if not self._pushed:
+                    if self._corrections >= c.max_corrections:
+                        return self._finish(
+                            StepStatus.ABORTED,
+                            f"Stopped {to_go * 100.0:.0f} cm short of the target",
+                            to_go,
+                            0.0,
+                        )
+                    self._corrections += 1
+                    self._backward = abs(normalize_angle(bearing - pose_yaw)) > c.reverse_angle
                 self._bearing = bearing
                 self._enter(NavState.ALIGN, now_sec)
                 return self._out(to_go, 0.0)
             return self._out(to_go, 0.0, v=way * v)
-
-        if self.state is NavState.SETTLE:
-            v = self.profile.step(0.0, dt)
-            if self._stopped(v) or elapsed > c.settle_timeout:
-                if to_go <= c.pos_tol:
-                    self._enter(NavState.ORIENT, now_sec)
-                elif self._creeps >= c.max_creeps:
-                    return self._finish(
-                        StepStatus.ABORTED,
-                        f"Stopped {to_go * 100.0:.0f} cm short of the target",
-                        to_go,
-                        0.0,
-                    )
-                else:
-                    self._creeps += 1
-                    self._bearing = bearing
-                    self._creep_best = to_go
-                    self._creep_v = 0.0
-                    self._reverse = abs(normalize_angle(bearing - pose_yaw)) > c.reverse_angle
-                    self._enter(NavState.CREEP, now_sec)
-            return self._out(to_go, 0.0, v=way * v)
-
-        if self.state is NavState.CREEP:
-            if (
-                to_go < c.creep_tol
-                or to_go > self._creep_best + 0.5 * c.pos_tol
-                or elapsed > c.creep_timeout
-            ):
-                self._enter(NavState.SETTLE, now_sec)
-                return self._out(to_go, 0.0)
-            offset = math.pi if self._reverse else 0.0
-            err = normalize_angle(self._bearing - pose_yaw - offset)
-            if self._aligned(err, yaw_rate):
-                self._creep_v = min(c.creep_speed, self._creep_v + 0.5 * c.a_max * dt)
-                sign = -1.0 if self._reverse else 1.0
-                return self._out(to_go, err, v=sign * self._creep_v, w=self._hold(err, yaw_rate))
-            self._creep_v = 0.0
-            return self._out(to_go, err, w=self._turn(err))
 
         if self.state is NavState.ORIENT:
             if elapsed > c.max_state_time:
@@ -281,7 +272,7 @@ class NavFSM:
 
     def _time_left(self, to_go: float, turn_left: float) -> float:
         c = self.config
-        if self.state in (NavState.ALIGN, NavState.BRAKE):
+        if self.state is NavState.ALIGN:
             return math.inf
         turning = math.log(max(turn_left / c.align_tol, 1.0)) / c.kp_turn
         return math.sqrt(2.0 * to_go / c.a_max) + turning
@@ -316,6 +307,7 @@ class NavFSM:
     def _enter_drive(self, now_sec: float, to_go: float) -> None:
         self.profile.reset()
         self._best_dist = to_go
+        self._closest = to_go
         self._last_progress = now_sec
         self._enter(NavState.DRIVE, now_sec)
 

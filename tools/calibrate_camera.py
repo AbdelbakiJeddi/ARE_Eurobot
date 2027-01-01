@@ -424,7 +424,9 @@ def _save_frame(cv2, save_dir: Path | None, frame: np.ndarray, index: int) -> No
     if save_dir is None:
         return
     save_dir.mkdir(parents=True, exist_ok=True)
-    cv2.imwrite(str(save_dir / f"calib_{index:03d}.png"), frame)
+    path = save_dir / f"calib_{index:03d}.png"
+    if not cv2.imwrite(str(path), frame):
+        raise SystemExit(f"Cannot write {path}")
 
 
 def _print_capture_instructions(args, cols: int, rows: int) -> None:

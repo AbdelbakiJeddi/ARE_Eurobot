@@ -128,33 +128,11 @@ class TestKinematics(unittest.TestCase):
             pose = odom.update(parse_feedback_line(line, odom.ticks_per_rev))
         return pose
 
-    def test_motor_board_restart_keeps_position(self) -> None:
-        for sign in (1, -1):
-            odom = WheelOdometry()
-            before = self._drive(odom, [(0, 0), (sign * 9000, sign * 9000)])
-            self.assertAlmostEqual(before[0], sign * 2.0735, places=3)
-            after = self._drive(odom, [(0, 0)])
-            self.assertTrue(odom.restarted)
-            self.assertEqual(before[:3], after[:3])
-            moved = self._drive(odom, [(450, 450)])
-            self.assertFalse(odom.restarted)
-            self.assertAlmostEqual(moved[0] - before[0], math.pi * odom.wheel_radius, places=6)
-
-    def test_restart_counts_ticks_made_since_boot(self) -> None:
-        odom = WheelOdometry()
-        before = self._drive(odom, [(0, 0), (-3000, 5000)])
-        after = self._drive(odom, [(20, 20)])
-        self.assertTrue(odom.restarted)
-        step = 20 / 900 * 2 * math.pi * odom.wheel_radius
-        self.assertAlmostEqual(math.hypot(after[0] - before[0], after[1] - before[1]), step, places=6)
-        self.assertAlmostEqual(after[2], before[2], places=6)
-
-    def test_driving_back_through_zero_is_not_a_restart(self) -> None:
-        odom = WheelOdometry()
-        for ticks in range(1140, -1141, -57):
-            pose = self._drive(odom, [(ticks, ticks)])
-            self.assertFalse(odom.restarted)
-        self.assertAlmostEqual(pose[0], -2280 / 900 * 2 * math.pi * odom.wheel_radius, places=6)
+    def test_late_reading_in_a_turn_keeps_the_heading(self) -> None:
+        readings = [(ticks, -ticks) for ticks in range(190, -190, -34)]
+        every = self._drive(WheelOdometry(), readings)
+        late = self._drive(WheelOdometry(), readings[:1] + readings[3:])
+        self.assertAlmostEqual(late[2], every[2], places=6)
 
 
 if __name__ == "__main__":
