@@ -9,6 +9,7 @@ from nav_msgs.msg import Odometry
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import JointState
+from std_msgs.msg import String
 import serial
 
 from myrobot_hardware.kinematics import (
@@ -19,6 +20,7 @@ from myrobot_hardware.kinematics import (
     WheelOdometry,
     format_wheel_command,
     parse_feedback_line,
+    parse_tuning_line,
     twist_to_wheel_velocities,
     yaw_to_quaternion,
 )
@@ -41,6 +43,7 @@ class BaseNode(Node):
         self.declare_parameter("odom_frame", "odom")
         self.declare_parameter("base_frame", "base_footprint")
         self.declare_parameter("publish_joint_states", True)
+        self.declare_parameter("tuning", False)
 
         self.port = str(self.get_parameter("port").value)
         self.baud = int(self.get_parameter("baud").value)
@@ -83,6 +86,10 @@ class BaseNode(Node):
             else None
         )
         self._cmd_sub = self.create_subscription(Twist, "/cmd_vel", self._on_cmd_vel, 10)
+        self._tuning_pub = None
+        if self.get_parameter("tuning").value:
+            self._tuning_pub = self.create_publisher(String, "/tuning/log", 50)
+            self.create_subscription(String, "/tuning/set", self._on_tuning_set, 10)
 
         self._connect_serial()
         self.create_timer(1.0 / max(self.tx_rate_hz, 1.0), self._tick)
@@ -114,6 +121,10 @@ class BaseNode(Node):
         self._target_w = float(msg.angular.z)
         self._last_cmd_time = time.monotonic()
         self._timeout_warned = False
+
+    def _on_tuning_set(self, msg: String) -> None:
+        if self._ser is not None and self._ser.is_open:
+            self._write_serial(msg.data)
 
     def _tick(self) -> None:
         now = time.monotonic()
@@ -188,6 +199,8 @@ class BaseNode(Node):
             parsed = parse_feedback_line(line, self.ticks_per_rev)
             if parsed is not None:
                 latest = parsed
+            elif self._tuning_pub is not None and parse_tuning_line(line) is not None:
+                self._tuning_pub.publish(String(data=line))
 
         return latest
 
