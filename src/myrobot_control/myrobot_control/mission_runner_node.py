@@ -7,7 +7,7 @@ import threading
 
 from geometry_msgs.msg import Pose2D
 from myrobot_interfaces.action import NavigateToPose
-from myrobot_interfaces.srv import MeasureWall
+from myrobot_interfaces.srv import MeasureWall, ResetPose
 from nav_msgs.msg import Odometry
 import rclpy
 from rclpy.action import ActionClient
@@ -28,6 +28,7 @@ MEASURE_TIMEOUT = 4.0
 ODOM_TIMEOUT = 0.5
 BLOCKED_WAIT = 1.0
 BLOCKED_RETRIES = 3
+POSITION_WAIT = 0.2
 
 
 class MissionRunnerNode(Node):
@@ -40,7 +41,6 @@ class MissionRunnerNode(Node):
         self.declare_parameter("auto_start", False)
         self.declare_parameter("server_timeout", 20.0)
 
-        self.mission_file = str(self.get_parameter("mission_file").value)
         self.auto_start = bool(self.get_parameter("auto_start").value)
         self.server_timeout = float(self.get_parameter("server_timeout").value)
 
@@ -70,6 +70,9 @@ class MissionRunnerNode(Node):
         self._wall_client = self.create_client(
             MeasureWall, "/vision/measure_wall", callback_group=self._cb_group
         )
+        self._pose_client = self.create_client(
+            ResetPose, "/localization/reset_pose", callback_group=self._cb_group
+        )
         self._measure_group = MutuallyExclusiveCallbackGroup()
         self.create_subscription(
             Odometry, "/odom", self._on_odom, qos_profile_sensor_data, callback_group=self._cb_group
@@ -81,16 +84,8 @@ class MissionRunnerNode(Node):
             Trigger, "/mission/abort", self._on_abort_service, callback_group=self._cb_group
         )
 
-        if self.mission_file:
-            try:
-                self._mission = load_mission_file(self.mission_file)
-                self.get_logger().info(
-                    f"Loaded mission '{self._mission.name}' "
-                    f"({len(self._mission.steps)} steps) from {self.mission_file}"
-                )
-            except Exception as exc:
-                self.get_logger().error(f"Failed to load mission file: {exc}")
-                self._publish_status(f"FAILED:load_error:{exc}")
+        if self.get_parameter("mission_file").value:
+            self._load_mission()
         else:
             self.get_logger().warn("No mission_file parameter set — waiting for /mission/start.")
             self._publish_status("IDLE:no_mission")
@@ -100,6 +95,19 @@ class MissionRunnerNode(Node):
             if self.auto_start and self._mission is not None
             else None
         )
+
+    def _load_mission(self) -> None:
+        path = str(self.get_parameter("mission_file").value)
+        self._mission = None
+        try:
+            self._mission = load_mission_file(path)
+            self.get_logger().info(
+                f"Loaded mission '{self._mission.name}' "
+                f"({len(self._mission.steps)} steps) from {path}"
+            )
+        except Exception as exc:
+            self.get_logger().error(f"Failed to load mission file: {exc}")
+            self._publish_status(f"FAILED:load_error:{exc}")
 
     def _publish_status(self, text: str) -> None:
         msg = String()
@@ -130,10 +138,11 @@ class MissionRunnerNode(Node):
 
     def _begin_mission(self) -> tuple[bool, str]:
         with self._lock:
-            if self._mission is None:
-                return (False, "No valid mission loaded")
             if self._running:
                 return (False, "Mission already running")
+            self._load_mission()
+            if self._mission is None:
+                return (False, "No valid mission loaded")
             self._cancel_hold_timer_locked()
             self._running = True
             self._run += 1
@@ -149,8 +158,30 @@ class MissionRunnerNode(Node):
             self._publish_status(f"FAILED:{msg}")
             return (False, msg)
 
-        self._dispatch_current_step()
+        if self._mission.start is None:
+            self._dispatch_current_step()
+        elif not self._set_start(*self._mission.start):
+            msg = "localization_node does not take the start position"
+            self._abort_mission(msg)
+            return (False, msg)
         return (True, f"Started mission '{self._mission.name}'")
+
+    def _set_start(self, x: float, y: float, yaw: float) -> bool:
+        if not self._pose_client.wait_for_service(timeout_sec=self.server_timeout):
+            return False
+        run = self._run
+
+        def placed(future) -> None:
+            if run != self._run:
+                return
+            if future.result().success:
+                self._after(POSITION_WAIT, self._dispatch_current_step)
+            else:
+                self._abort_mission("Start position refused")
+
+        request = ResetPose.Request(x=x, y=y, yaw=yaw)
+        self._pose_client.call_async(request).add_done_callback(placed)
+        return True
 
     def _abort_mission(self, reason: str) -> str:
         with self._lock:
@@ -217,7 +248,8 @@ class MissionRunnerNode(Node):
         if step.task not in (None, APPROACH_WALL):
             self.get_logger().warn(f"Task '{step.task}' is not implemented: only driving there.")
         self._drive_to(
-            step.x, step.y, step.yaw, self._on_waypoint_reached, backward=step.backward
+            step.x, step.y, step.yaw, self._on_waypoint_reached, step.speed,
+            backward=step.backward,
         )
 
     def _drive_to(
@@ -291,24 +323,24 @@ class MissionRunnerNode(Node):
             step = self._mission.steps[self._step_idx]
 
         if result.blocked and retries > 0:
-            self._wait_and_retry(step.name, partial(self._send_goal, goal, then, retries - 1))
+            self._after(BLOCKED_WAIT, partial(self._send_goal, goal, then, retries - 1))
+            self._publish_status(f"BLOCKED:{step.name}")
             return
         if not result.success:
             self._abort_mission(f"Step '{step.name}' failed: {result.message}")
             return
         then()
 
-    def _wait_and_retry(self, name: str, retry) -> None:
+    def _after(self, seconds: float, action) -> None:
         def go() -> None:
             with self._lock:
                 self._cancel_hold_timer_locked()
-            retry()
+            action()
 
         with self._lock:
             if not self._running:
                 return
-            self._hold_timer = self.create_timer(BLOCKED_WAIT, go, callback_group=self._cb_group)
-        self._publish_status(f"BLOCKED:{name}")
+            self._hold_timer = self.create_timer(seconds, go, callback_group=self._cb_group)
 
     def _on_waypoint_reached(self) -> None:
         if self._mission.steps[self._step_idx].task == APPROACH_WALL:
