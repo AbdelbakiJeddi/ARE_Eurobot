@@ -34,6 +34,7 @@ Other packages:
 - `myrobot_interfaces` — `NavigateToPose.action`, `ResetPose.srv`, `MeasureWall.srv`
 - `myrobot_vision` — launches any camera listed in `config/cameras.yaml` (`/camera/image_raw`, `/camera/camera_info`) with its own calibration, and measures the stones in front of the robot on demand (`vision_node` → `/vision/measure_wall`)
 - `myrobot_description` — robot model made from the CAD: `robot_base_cad.xacro` (body, wheels, casters), `gripper_cad.xacro` (lift, vacuum head, side arms, Grail fork), camera frames (`camera.xacro`), STL meshes, RViz
+- `myrobot_panel` — web page to plan missions, watch the robot and tune it ([how to use it](src/myrobot_panel/README.md))
 - `myrobot_bringup` — single launch file (`real_robot.launch.py`), node config (`config/robot.yaml`), YAML missions
 - `cad/robot_v4_low_base/` — the design of the final robot: STEP and FreeCAD files, print and laser files, parts list, build script
 - `cad/robot_base/` — the script that makes the robot model from that design, and its frames and joints
@@ -60,6 +61,22 @@ Launch with a mission file:
 ros2 launch myrobot_bringup real_robot.launch.py launch_mission:=true mission_file:=/path/to/mission.yaml
 ```
 
+Launch with the web page for planning and tuning (never in a match):
+```bash
+ros2 launch myrobot_bringup real_robot.launch.py mode:=tuning
+```
+
+The mission file is read again at each start. With `start: {x: 0.25, y: 1.0, yaw: 0.0}` at the top, the robot takes this as its position before it drives.
+
+In this mode `/tuning/log` carries the measurements of the motor board and `/tuning/set` sends it new gains. Both are text, see the [STM32 README](src/myrobot_hardware/firmware/stm32f407_robot_control/README.md).
+
+| At the top of the YAML file | Meaning |
+| --- | --- |
+| `start` | where the robot stands at the beginning |
+| `team` | `yellow` or `blue`, used by the web page |
+| `step_back` | distance driven back after gripping [m], only simulated for now |
+| `home_by` | latest time to be home [s], only simulated for now |
+
 ### What a mission step can do
 
 | In the YAML step | What the robot does |
@@ -67,6 +84,7 @@ ros2 launch myrobot_bringup real_robot.launch.py launch_mission:=true mission_fi
 | `yaw` | turns to this direction at the end |
 | `hold: 1.0` | waits 1 s after arriving |
 | `backward: true` | drives there in reverse |
+| `speed: 0.1` | drives there at most this fast [m/s] |
 | `task: APPROACH_WALL` | see below |
 
 | Message on `/mission/status` | Meaning |

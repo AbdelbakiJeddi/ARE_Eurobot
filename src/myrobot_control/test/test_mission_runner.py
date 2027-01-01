@@ -25,6 +25,7 @@ class World:
         self.hold_goals = False
         self.blocked_goals = 0
         self.held = []
+        self.placed = []
 
     def look(self):
         answer = SimpleNamespace(
@@ -140,7 +141,14 @@ class FakeNode:
     def create_service(self, *_args, **_kwargs):
         pass
 
-    def create_client(self, *_args, **_kwargs):
+    def create_client(self, _type, name, **_kwargs):
+        if name == "/localization/reset_pose":
+            def place(request):
+                WORLD.placed.append((request.x, request.y, request.yaw))
+                WORLD.robot.reset(request.x, request.y, request.yaw)
+                return Done(SimpleNamespace(success=True))
+
+            return SimpleNamespace(wait_for_service=lambda timeout_sec: True, call_async=place)
         return SimpleNamespace(
             service_is_ready=lambda: WORLD.camera != "off",
             call_async=lambda _req: Done(WORLD.look(), WORLD.now + WORLD.camera_delay))
@@ -178,7 +186,7 @@ def load_runner():
             from_msg=lambda stamp: SimpleNamespace(nanoseconds=int(stamp * 1e9)))),
         "geometry_msgs": module(), "geometry_msgs.msg": module(Pose2D=Message),
         "myrobot_interfaces": module(), "myrobot_interfaces.action": module(NavigateToPose=Message),
-        "myrobot_interfaces.srv": module(MeasureWall=Message),
+        "myrobot_interfaces.srv": module(MeasureWall=Message, ResetPose=Message),
         "nav_msgs": module(), "nav_msgs.msg": module(Odometry=Message),
         "std_msgs": module(), "std_msgs.msg": module(String=Message),
         "std_srvs": module(), "std_srvs.srv": module(Trigger=SimpleNamespace(
@@ -206,13 +214,14 @@ class TestApproachWallStep(unittest.TestCase):
     def setUp(self) -> None:
         WORLD.__init__()
 
-    def start(self, walls):
+    def start(self, walls, text=MISSION):
         WORLD.walls = list(walls)
-        with tempfile.TemporaryDirectory() as tmp:
-            path = pathlib.Path(tmp) / "mission.yaml"
-            path.write_text(MISSION, encoding="utf-8")
-            with mock.patch.object(FakeNode, "params", {"mission_file": str(path)}):
-                self.node = load_runner()()
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = pathlib.Path(folder.name) / "mission.yaml"
+        self.path.write_text(text, encoding="utf-8")
+        with mock.patch.object(FakeNode, "params", {"mission_file": str(self.path)}):
+            self.node = load_runner()()
         self.assertTrue(self.node._begin_mission()[0])
 
     def visited(self):
@@ -297,6 +306,28 @@ class TestApproachWallStep(unittest.TestCase):
         WORLD.run(5.0)
         self.assertEqual(self.node.statuses[-1], "ABORTED:stop")
         self.assertEqual(len(WORLD.goals), 1)
+
+    def test_start_position_is_set_before_driving(self) -> None:
+        self.start([], "start: {x: 0.25, y: 1.0, yaw: 0.5}\n" + MISSION)
+        self.assertEqual(WORLD.placed, [(0.25, 1.0, 0.5)])
+        self.assertEqual(WORLD.goals, [])
+        WORLD.run(5.0)
+        self.assertEqual(self.node.statuses[-1], "DONE:two_walls")
+
+    def test_speed_of_a_step(self) -> None:
+        self.start([], MISSION.replace("name: home,", "name: home, speed: 0.1,"))
+        WORLD.run(5.0)
+        self.assertEqual([g.v_max for g in WORLD.goals], [0.0, 0.0, 0.1])
+
+    def test_mission_file_is_read_again_at_each_start(self) -> None:
+        self.start([])
+        WORLD.run(5.0)
+        self.path.write_text(MISSION.replace("two_walls", "changed"), encoding="utf-8")
+        self.assertTrue(self.node._begin_mission()[0])
+        WORLD.run(5.0)
+        self.assertEqual(self.node.statuses[-1], "DONE:changed")
+        self.path.unlink()
+        self.assertFalse(self.node._begin_mission()[0])
 
     def test_late_result_of_an_aborted_mission_is_ignored(self) -> None:
         WORLD.hold_goals = True

@@ -34,6 +34,9 @@ void robot_init(robot_t *r, uint32_t now_ms)
     pid_set_output_limits(&r->left_pid, PID_OUT_MIN, PID_OUT_MAX);
     pid_set_output_limits(&r->right_pid, PID_OUT_MIN, PID_OUT_MAX);
 
+    r->left_ff = (feedforward_t){.ks = KS_L, .kv = KV_L};
+    r->right_ff = (feedforward_t){.ks = KS_R, .kv = KV_R};
+
     r->last_control_time = now_ms;
     r->last_feedback_time = now_ms;
     r->last_command_time = now_ms;
@@ -131,6 +134,12 @@ static void calculate_velocity(robot_t *r, float dt, int32_t raw_left, int32_t r
                             (1.0f - VELOCITY_FILTER_ALPHA) * r->right_measured_vel;
 }
 
+static float feedforward(const feedforward_t *ff, float target)
+{
+    if (fabsf(target) <= TARGET_EPSILON) return 0.0f;
+    return (target > 0 ? ff->ks : -ff->ks) + (ff->kv * target);
+}
+
 /* One wheel's PI step.
  * - Stopped (target ~0): integrator held at 0 (PID_RESET_ON_STOP).
  * - Restart: PID re-initialised from 0 and computed right away, instead of
@@ -184,15 +193,8 @@ void robot_step(robot_t *r, uint32_t now, int32_t raw_left, int32_t raw_right,
         calculate_velocity(r, dt, raw_left, raw_right);
 
         /* Feedforward: FF = kS * sign(v) + kV * v */
-        float left_ff = 0.0f;
-        float right_ff = 0.0f;
-
-        if (fabsf(r->left_target_vel) > TARGET_EPSILON) {
-            left_ff = (r->left_target_vel > 0 ? KS_L : -KS_L) + (KV_L * r->left_target_vel);
-        }
-        if (fabsf(r->right_target_vel) > TARGET_EPSILON) {
-            right_ff = (r->right_target_vel > 0 ? KS_R : -KS_R) + (KV_R * r->right_target_vel);
-        }
+        float left_ff = feedforward(&r->left_ff, r->left_target_vel);
+        float right_ff = feedforward(&r->right_ff, r->right_target_vel);
 
         pid_wheel_update(&r->left_pid, &r->left_pwm, r->left_target_vel, left_ff, now);
         pid_wheel_update(&r->right_pid, &r->right_pwm, r->right_target_vel, right_ff, now);
@@ -290,6 +292,12 @@ size_t arduino_format_float(char *dst, size_t cap, float number, uint8_t digits)
     if (cap == 0) return 0;
     dst[0] = '\0';
     return put_float(dst, cap, 0, number, digits);
+}
+
+size_t arduino_format_long(char *dst, size_t cap, long number)
+{
+    if (cap == 0) return 0;
+    return put_long(dst, cap, 0, number);
 }
 
 size_t robot_format_feedback(const robot_t *r, char *dst, size_t cap)

@@ -2,7 +2,12 @@ from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import Command, LaunchConfiguration, PathJoinSubstitution
+from launch.substitutions import (
+    Command,
+    LaunchConfiguration,
+    PathJoinSubstitution,
+    PythonExpression,
+)
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.substitutions import FindPackageShare
@@ -25,6 +30,23 @@ def generate_launch_description():
             "robot.yaml",
         ]),
         description="YAML parameters for base, IMU, localization and mission nodes.",
+    )
+
+    mode = LaunchConfiguration("mode")
+    mode_arg = DeclareLaunchArgument(
+        "mode",
+        default_value="match",
+        choices=["match", "tuning"],
+        description="tuning: page on port 8080, values can change. match: no page.",
+    )
+    tuning = PythonExpression(["'", mode, "' == 'tuning'"])
+    in_match = PythonExpression(["'", mode, "' != 'tuning'"])
+
+    project_dir = LaunchConfiguration("project_dir")
+    project_dir_arg = DeclareLaunchArgument(
+        "project_dir",
+        default_value="",
+        description="Folder of this repo, where the page saves (empty: search for it).",
     )
 
     launch_navigation = LaunchConfiguration("launch_navigation")
@@ -102,7 +124,11 @@ def generate_launch_description():
         package="myrobot_hardware",
         executable="base_node.py",
         name="base_node",
-        parameters=[params_file, {"use_sim_time": use_sim_time}],
+        parameters=[
+            params_file,
+            {"use_sim_time": use_sim_time},
+            {"tuning": ParameterValue(tuning, value_type=bool)},
+        ],
         output="screen",
     )
 
@@ -145,15 +171,28 @@ def generate_launch_description():
             params_file,
             {"use_sim_time": use_sim_time},
             {"mission_file": mission_file},
-            {"auto_start": True},
+            {"auto_start": ParameterValue(in_match, value_type=bool)},
         ],
-        condition=IfCondition(launch_mission),
+        condition=IfCondition(PythonExpression([
+            "'", mode, "' == 'tuning' or '", launch_mission, "'.lower() in ('true', '1')",
+        ])),
+        output="screen",
+    )
+
+    panel_node = Node(
+        package="myrobot_panel",
+        executable="panel_node.py",
+        name="panel_node",
+        parameters=[{"project_dir": ParameterValue(project_dir, value_type=str)}],
+        condition=IfCondition(tuning),
         output="screen",
     )
 
     return LaunchDescription([
         use_sim_time_arg,
         params_file_arg,
+        mode_arg,
+        project_dir_arg,
         launch_navigation_arg,
         launch_camera_arg,
         camera_arg,
@@ -166,4 +205,5 @@ def generate_launch_description():
         localization_node,
         navigator_node,
         mission_runner_node,
+        panel_node,
     ])

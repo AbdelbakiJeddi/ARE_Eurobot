@@ -17,6 +17,7 @@ class MissionStep:
     hold: float = 0.0
     task: str | None = None
     backward: bool = False
+    speed: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -24,6 +25,10 @@ class Mission:
     name: str
     steps: list[MissionStep]
     points: dict[str, tuple[float, float]]
+    start: tuple[float, float, float] | None = None
+    team: str = "yellow"
+    step_back: float = 0.0
+    home_by: float = 95.0
 
 
 def _finite_float(value, field_name: str) -> float:
@@ -84,6 +89,10 @@ def load_mission_from_dict(data: dict) -> Mission:
         if hold < 0.0:
             raise ValueError(f"Step {idx} hold must be >= 0, got {hold}")
 
+        speed = _finite_float(item.get("speed", 0.0), f"steps[{idx}].speed")
+        if speed < 0.0:
+            raise ValueError(f"Step {idx} speed must be >= 0, got {speed}")
+
         backward = item.get("backward", False)
         if not isinstance(backward, bool):
             raise ValueError(f"Step {idx} backward must be true or false, got {backward!r}")
@@ -93,11 +102,31 @@ def load_mission_from_dict(data: dict) -> Mission:
 
         steps.append(
             MissionStep(
-                name=step_name, x=x, y=y, yaw=yaw, hold=hold, task=task, backward=backward
+                name=step_name, x=x, y=y, yaw=yaw, hold=hold, task=task, backward=backward,
+                speed=speed,
             )
         )
 
-    return Mission(name=mission_name, steps=steps, points=points)
+    raw_start = data.get("start")
+    start = None
+    if raw_start is not None:
+        if not isinstance(raw_start, dict) or not {"x", "y", "yaw"} <= raw_start.keys():
+            raise ValueError("'start' must be a mapping with 'x', 'y' and 'yaw'")
+        start = tuple(_finite_float(raw_start[key], f"start.{key}") for key in ("x", "y", "yaw"))
+
+    team = data.get("team", "yellow")
+    if team not in ("yellow", "blue"):
+        raise ValueError(f"'team' must be yellow or blue, got {team!r}")
+
+    step_back = _finite_float(data.get("step_back", 0.0), "step_back")
+    home_by = _finite_float(data.get("home_by", 95.0), "home_by")
+    if step_back < 0.0 or home_by <= 0.0:
+        raise ValueError("'step_back' must be 0 or more and 'home_by' more than 0")
+
+    return Mission(
+        name=mission_name, steps=steps, points=points, start=start, team=team,
+        step_back=step_back, home_by=home_by,
+    )
 
 
 def load_mission_file(path: str | Path) -> Mission:

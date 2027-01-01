@@ -75,6 +75,27 @@ def parse_feedback_line(
     )
 
 
+GAIN_NAMES = ("kp", "ki", "kd", "ks", "kv")
+GAIN_LABELS = ("P", "I", "D", "KS", "KV")
+
+
+def format_gains(side: str, gains: dict[str, float]) -> str:
+    parts = (f"{side}{label}:{gains[name]:.3f}" for name, label in zip(GAIN_NAMES, GAIN_LABELS))
+    return ",".join(parts) + "\n"
+
+
+def parse_tuning_line(line: str) -> tuple[str, list[float]] | None:
+    kind, _, rest = line.strip().partition(":")
+    length = {"T": 9, "G": 10}.get(kind)
+    try:
+        numbers = [float(part) for part in rest.split(",")]
+    except ValueError:
+        return None
+    if len(numbers) != length or not all(math.isfinite(number) for number in numbers):
+        return None
+    return kind, numbers
+
+
 def twist_to_wheel_velocities(
     v: float,
     w: float,

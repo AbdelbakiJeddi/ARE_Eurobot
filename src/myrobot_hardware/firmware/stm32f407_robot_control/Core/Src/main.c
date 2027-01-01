@@ -9,7 +9,24 @@
 #include "board.h"
 #include "robot.h"
 
+#ifdef TUNING_BUILD
+#include "tuning.h"
+#define BLINK_MS 100u
+static tuning_t tuning;
+#else
+#define BLINK_MS 500u
+#endif
+
 static robot_t robot;
+
+static bool receive(char c)
+{
+#ifdef TUNING_BUILD
+    return tuning_rx_char(&tuning, &robot, c, board_millis());
+#else
+    return robot_rx_char(&robot, c, board_millis());
+#endif
+}
 
 int main(void)
 {
@@ -17,6 +34,9 @@ int main(void)
     board_init();
     board_stop_motors();
     robot_init(&robot, board_millis());
+#ifdef TUNING_BUILD
+    tuning_init(&tuning, board_millis());
+#endif
     board_watchdog_start();
 
     uint32_t last_blink = board_millis();
@@ -30,7 +50,7 @@ int main(void)
         /* readCommand() */
         char c;
         while (board_serial_read(&c)) {
-            if (robot_rx_char(&robot, c, board_millis())) {
+            if (receive(c)) {
                 last_cmd_led = board_millis();
             }
         }
@@ -47,9 +67,13 @@ int main(void)
         if (out.feedback_ready) {
             board_serial_write(out.feedback, out.feedback_len);
         }
+#ifdef TUNING_BUILD
+        char line[TUNING_LINE_SIZE];
+        board_serial_write(line, tuning_step(&tuning, &robot, &out, now, line, sizeof(line)));
+#endif
 
         /* status LEDs (not in the .ino, no effect on control) */
-        if (now - last_blink >= 500u) {
+        if (now - last_blink >= BLINK_MS) {
             blink = !blink;
             board_led_heartbeat(blink);
             last_blink = now;

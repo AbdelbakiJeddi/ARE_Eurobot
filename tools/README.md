@@ -42,13 +42,13 @@ It stops the motors and names the likely cause when a wheel runs away, counts no
 
 ## 1. Motor PID (`tune_arduino_pid.py`)
 
-Requires the ROS stack stopped (`/dev/ttyUSB0` free), robot wheels off the ground, and `pid_tune.ino` flashed. That firmware is for the Arduino with an L298N; the STM32 cannot change its gains over serial yet.
+Requires the ROS stack stopped (`/dev/ttyUSB0` free), robot wheels off the ground, and `pid_tune.ino` flashed. That firmware is for the Arduino with an L298N; the STM32 has its own tuning build.
 
 ```bash
 python3 tools/tune_arduino_pid.py /dev/ttyUSB0
 ```
 
-Paste the tuned gains into `src/myrobot_hardware/firmware/robot_control/robot_control.ino` or `stm32f407_robot_control/Core/Inc/config.h`.
+Paste the tuned gains into `src/myrobot_hardware/firmware/robot_control/robot_control.ino` or `stm32f407_robot_control/Core/Inc/gains.h`.
 
 ## 2. Kinematics Calibration (`calibrate_kinematics.py`)
 

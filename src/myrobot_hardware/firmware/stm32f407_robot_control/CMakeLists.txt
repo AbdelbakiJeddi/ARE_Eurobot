@@ -32,6 +32,8 @@ set(HAL_SOURCES
   ${VENDOR}/HAL/Src/stm32f4xx_hal_tim_ex.c
 )
 
+set_source_files_properties(${HAL_SOURCES} PROPERTIES COMPILE_OPTIONS "-w")
+
 set(APP_SOURCES
   Core/Src/main.c
   Core/Src/board.c
@@ -43,31 +45,30 @@ set(APP_SOURCES
   ${VENDOR}/CMSIS/Device/Source/startup_stm32f407xx.s
 )
 
-add_executable(${PROJECT_NAME}.elf ${APP_SOURCES} ${HAL_SOURCES})
+function(add_firmware name)
+  add_executable(${name}.elf ${APP_SOURCES} ${HAL_SOURCES} ${ARGN})
+  target_compile_definitions(${name}.elf PRIVATE STM32F407xx USE_HAL_DRIVER)
+  target_include_directories(${name}.elf PRIVATE
+    Core/Inc
+    ${VENDOR}/HAL/Inc
+    ${VENDOR}/CMSIS/Include
+    ${VENDOR}/CMSIS/Device/Include
+  )
+  target_compile_options(${name}.elf PRIVATE
+    $<$<COMPILE_LANGUAGE:C>:-Wall -Wextra>
+  )
+  target_link_options(${name}.elf PRIVATE
+    -T${CMAKE_CURRENT_SOURCE_DIR}/STM32F407VGTx_FLASH.ld
+    -Wl,-Map=${name}.map
+  )
+  target_link_libraries(${name}.elf PRIVATE m)
+  add_custom_command(TARGET ${name}.elf POST_BUILD
+    COMMAND ${CMAKE_OBJCOPY} -O binary ${name}.elf ${name}.bin
+    COMMAND ${CMAKE_OBJCOPY} -O ihex ${name}.elf ${name}.hex
+    COMMAND ${CMAKE_SIZE} ${name}.elf
+  )
+endfunction()
 
-target_compile_definitions(${PROJECT_NAME}.elf PRIVATE STM32F407xx USE_HAL_DRIVER)
-
-target_include_directories(${PROJECT_NAME}.elf PRIVATE
-  Core/Inc
-  ${VENDOR}/HAL/Inc
-  ${VENDOR}/CMSIS/Include
-  ${VENDOR}/CMSIS/Device/Include
-)
-
-target_compile_options(${PROJECT_NAME}.elf PRIVATE
-  $<$<COMPILE_LANGUAGE:C>:-Wall -Wextra>
-)
-# Vendor HAL is not ours: keep its warnings quiet.
-set_source_files_properties(${HAL_SOURCES} PROPERTIES COMPILE_OPTIONS "-w")
-
-target_link_options(${PROJECT_NAME}.elf PRIVATE
-  -T${CMAKE_CURRENT_SOURCE_DIR}/STM32F407VGTx_FLASH.ld
-  -Wl,-Map=${PROJECT_NAME}.map
-)
-target_link_libraries(${PROJECT_NAME}.elf PRIVATE m)
-
-add_custom_command(TARGET ${PROJECT_NAME}.elf POST_BUILD
-  COMMAND ${CMAKE_OBJCOPY} -O binary ${PROJECT_NAME}.elf ${PROJECT_NAME}.bin
-  COMMAND ${CMAKE_OBJCOPY} -O ihex ${PROJECT_NAME}.elf ${PROJECT_NAME}.hex
-  COMMAND ${CMAKE_SIZE} ${PROJECT_NAME}.elf
-)
+add_firmware(robot_match)
+add_firmware(robot_tuning Core/Src/tuning.c)
+target_compile_definitions(robot_tuning.elf PRIVATE TUNING_BUILD)

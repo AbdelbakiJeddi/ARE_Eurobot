@@ -99,7 +99,7 @@ class ArduinoPIDTuner:
         print(f"Right steady: {r_steady:.2f} rad/s (err {r_steady - target_vel:+.2f})")
 
     def print_code_snippet(self) -> None:
-        print("\n# Paste into robot_control.ino or stm32f407_robot_control/Core/Inc/config.h:")
+        print("\n# Paste into robot_control.ino or stm32f407_robot_control/Core/Inc/gains.h:")
         print(f"KP_L={self.left_kp:.2f}, KI_L={self.left_ki:.2f}, KD_L={self.left_kd:.2f}, KS_L={self.left_ks:.2f}, KV_L={self.left_kv:.2f}")
         print(f"KP_R={self.right_kp:.2f}, KI_R={self.right_ki:.2f}, KD_R={self.right_kd:.2f}, KS_R={self.right_ks:.2f}, KV_R={self.right_kv:.2f}\n")
 

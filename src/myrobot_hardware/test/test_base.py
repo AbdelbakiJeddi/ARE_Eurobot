@@ -11,8 +11,10 @@ from myrobot_hardware.kinematics import (
     DEFAULT_TICKS_PER_REV,
     EncoderReading,
     WheelOdometry,
+    format_gains,
     format_wheel_command,
     parse_feedback_line,
+    parse_tuning_line,
     twist_to_wheel_velocities,
     yaw_to_quaternion,
 )
@@ -22,6 +24,16 @@ class TestSerialProtocol(unittest.TestCase):
     def test_format_command_matches_firmware(self) -> None:
         self.assertEqual(format_wheel_command(2.5, -1.25), "L:2.500,R:-1.250\n")
         self.assertEqual(format_wheel_command(-0.0, 1e-6), "L:0.000,R:0.000\n")
+
+    def test_tuning_lines(self) -> None:
+        gains = {"ks": 32.0, "kv": 7.0, "kp": 15.0, "ki": 20.0, "kd": 0.0}
+        self.assertEqual(
+            format_gains("L", gains), "LP:15.000,LI:20.000,LD:0.000,LKS:32.000,LKV:7.000\n")
+        self.assertEqual(
+            parse_tuning_line("T:20,5.000,4.900,70.0,67.0,0.000,0.000,0.0,0.0\r"),
+            ("T", [20.0, 5.0, 4.9, 70.0, 67.0, 0.0, 0.0, 0.0, 0.0]))
+        for bad in ("", "T:1,2", "L:1,2,R:3,4", "G:1,2,3,4,5,6,7,8,9,x", "G:1,2,3,4,5,6,7,8,9,nan"):
+            self.assertIsNone(parse_tuning_line(bad))
 
     def test_parse_valid_feedback(self) -> None:
         line = "L:900,6.283,R:-450,-3.142\r\n"
